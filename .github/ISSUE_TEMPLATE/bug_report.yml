@@ -1,0 +1,61 @@
+name: 错误报告 / Bug Report
+description: 反馈站点功能或显示上的问题。
+title: '[Bug] '
+labels: ['bug']
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先访问[在线站点](https://alloverzyt.github.io/UESTC_teacher_DB/)确认问题可以复现。
+
+        本站是零构建纯静态站点，如果只是数据内容有误，请改用「数据更正」模板。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 出现了什么问题？在哪个页面（如 `#/t/姓名`、`#/`、`#/about`）？
+      placeholder: 例如：在 `#/t/张三` 页面点击「按评分排序」后列表没有重新排列。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 正确的情况下应该看到什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      placeholder: 1. 打开……2. 输入……3. 点击……
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 屏幕截图
+    validations:
+      required: false
+  - type: textarea
+    id: console
+    attributes:
+      label: 控制台信息
+      description: 打开 DevTools → Console，把红色报错截图或粘贴到此处。
+    validations:
+      required: false
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统及版本
+      placeholder: ex. Windows 11 23H2 / macOS 14.5 / Android 14
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器及版本
+      placeholder: ex. Google Chrome 126.0.6478.127 (64-bit)
+    validations:
+      required: true

@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # 站点本身没有运行时依赖，这里只跟踪 GitHub Actions 的版本更新。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: 'chore(ci)'
+    labels:
+      - dependencies

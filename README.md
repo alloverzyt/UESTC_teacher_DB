@@ -42,7 +42,10 @@ UESTC_teacher_DB/
 ├─ tools/
 │  ├─ build_data.py          评价库生成器（读 xlsx）
 │  └─ fetch_faculty.py       教师主页抓取 + 履历生成器（含隐私清洗）
-├─ .github/workflows/deploy.yml  GitHub Pages 自动发布
+├─ .github/
+│  ├─ workflows/deploy.yml    GitHub Pages 自动发布
+│  ├─ ISSUE_TEMPLATE/         错误报告 / 数据更正模板
+│  └─ dependabot.yml          跟踪 Actions 版本更新
 ├─ robots.txt / sitemap.xml   搜索引擎抓取配置
 ├─ .nojekyll                  GitHub Pages 分支发布时需要
 └─ LICENSE                    MIT
@@ -124,13 +127,25 @@ python tools/fetch_faculty.py build    # 有缓存时只重新生成 data/facult
 - 教师履历来自学校公开教师主页，仅作选课参考；如信息有误或本人希望调整，请提 Issue 联系。
 - 内容仅供参考，请勿据此对老师作出人身攻击。
 
+## 参与与反馈
+
+站点数据由脚本自动生成，欢迎通过 Issue 反馈：
+
+- **数据更正**（[模板](.github/ISSUE_TEMPLATE/data_correction.yml)）：教师履历 / 课程信息 / 照片有误，或同名老师需要合并拆分。请尽量附上可核实的依据。
+- **错误报告**（[模板](.github/ISSUE_TEMPLATE/bug_report.yml)）：页面功能或显示异常。
+- **隐私与删除请求**：可在「数据更正」模板中选择对应类型，无需公开敏感细节。
+
+评价原文按「保留原意、不改写」原则收录，因此对评价内容的更正通常只做**标注或补充说明**。
+
 ## 发布到 GitHub Pages
 
 仓库根目录即站点根目录（零构建），已配置 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)：
 
 - 推送到 `main` 或手动 `workflow_dispatch` 触发；
-- `actions/configure-pages` 在首次运行时自动开启 Pages（Source = GitHub Actions）；
+- `actions/configure-pages` 在首次运行时开启 Pages（Source = GitHub Actions）；
 - `actions/upload-pages-artifact` 打包根目录 → `actions/deploy-pages` 发布。
+
+> 若工作流首跑报 `Create Pages site failed. Error: Resource not accessible by integration`，说明默认令牌无权代建 Pages：到仓库 **Settings → Pages → Source** 手动选一次 **GitHub Actions**，再重跑工作流即可。
 
 若想改用分支发布：仓库 Settings → Pages → Source 选 `Deploy from a branch`，分支选 `main`、目录选 `/(root)`（`.nojekyll` 已就位）。
 

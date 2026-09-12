@@ -1,0 +1,68 @@
+name: 数据更正 / Data Correction
+description: 反馈教师履历、课程信息或评价内容有误。
+title: '[数据] '
+labels: ['data']
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本站数据来自两份来源：选课评价表（原文照录）与教师官方主页（自动抓取 + 归纳）。
+        提交更正时请尽量附上可核实的依据，便于我们复核。
+
+        评价原文按「保留原意、不改写」的原则收录，因此对评价内容的更正通常只会做**标注或补充说明**，不会直接改写他人的原话。
+  - type: dropdown
+    id: category
+    attributes:
+      label: 更正类型
+      options:
+        - 教师履历（职称 / 学历 / 研究方向 / 获奖等）
+        - 课程信息（课程名 / 开课单位 / 学分等）
+        - 评价内容（表述有误、需要标注）
+        - 教师照片
+        - 教师合并 / 拆分（同名或重名）
+        - 隐私与删除请求
+    validations:
+      required: true
+  - type: input
+    id: teacher
+    attributes:
+      label: 相关教师姓名
+      placeholder: ex. 张三
+    validations:
+      required: true
+  - type: input
+    id: page_url
+    attributes:
+      label: 相关页面链接
+      description: 打开对应页面后复制地址栏链接（形如 `https://alloverzyt.github.io/UESTC_teacher_DB/#/t/张三`）。
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: 现在的错误内容
+      placeholder: 请粘贴当前显示的内容。
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: 应更正为
+      placeholder: 正确的信息是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 依据 / 来源
+      description: 例如教师主页链接、学院官网公告、培养方案等。隐私与删除请求可在此说明理由，无需公开敏感细节。
+    validations:
+      required: false
+  - type: input
+    id: contact
+    attributes:
+      label: 联系方式（可选）
+      description: 如需我们跟进核实，可留下邮箱；不填也可以。
+    validations:
+      required: false

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 在线预览版
+    url: https://alloverzyt.github.io/UESTC_teacher_DB/
+    about: 先访问在线站点确认问题是否仍然存在，再提交 Issue。
