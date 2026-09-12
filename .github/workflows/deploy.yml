@@ -38,7 +38,7 @@ jobs:
           enablement: true
 
       - name: Upload site artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           # 根目录整站打包（该 action 会自动排除 .git / .github）
           path: .
