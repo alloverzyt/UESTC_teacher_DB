@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <!-- 站点为 hash 路由（#/t/姓名 不会单独请求服务器），故只登记入口页 -->
+  <url>
+    <loc>https://alloverzyt.github.io/UESTC_teacher_DB/</loc>
+    <lastmod>2026-09-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

@@ -1,0 +1,141 @@
+# UESTC 教师评价库
+
+> 电子科技大学课程评价检索站 —— 输入老师姓名 / 全拼 / 首字母，查看该老师的往届课程评价、授课信息与教师主页履历。
+
+**在线访问**：<https://alloverzyt.github.io/UESTC_teacher_DB/>
+
+界面形态参考 [OIerDb](https://github.com/OIerDb-ng/OIerDb)：**数据与前端分离**，构建期用脚本把知识库表格与教师主页抓取结果产出静态数据，前端纯本地检索 —— 无后端、无构建、无依赖、无追踪。本项目仅借鉴其检索交互与视觉思路，**未使用其任何代码**。
+
+## 特性
+
+- **一个输入框搞定**：姓名 / 全拼（`xiejianzhi`）/ 首字母（`xjz`）都能命中，按匹配度排序。
+- **评价原文 + 自动标签**：15 类标签按关键词归纳，正负极性分开；评价原文只去空白与重复，不改写。
+- **官方履历**：抓取学校教师主页，保留职称、导师类型、学位、所属院系、研究方向、简介、获奖等公开信息。
+- **教师照片**：主页有头像的会显示（`referrerpolicy="no-referrer"` + 懒加载 + 加载失败自动隐藏）。
+- **零构建零依赖**：原生 HTML / CSS / JS，无打包器、无框架、无 CDN；双击 `index.html` 即可离线使用。
+- **深浅色自适应**：`prefers-color-scheme` 跟随系统。
+- **隐私优先**：构建期剔除邮箱、电话、地址等联系方式字段，正文自由文本中的手机号整句丢弃。
+
+## 技术选型
+
+| 项 | 选择 |
+| --- | --- |
+| 前端 | 原生 HTML + CSS + JS（IIFE，无依赖），hash 路由 |
+| 数据 | 构建期产出 `data/*.js`，运行时内嵌为 `window.UESTC_DB` / `window.UESTC_FACULTY` |
+| 构建 | 仅 Python 脚本（离线跑一次），**不需要 Node / npm** |
+| 托管 | GitHub Pages（GitHub Actions 自动发布） |
+
+## 目录结构
+
+```
+UESTC_teacher_DB/
+├─ index.html                入口页（含 SEO / 社交分享元信息）
+├─ assets/
+│  ├─ app.js                 全部前端逻辑（原生 JS，IIFE，无依赖）
+│  ├─ style.css              主题样式（含深色模式）
+│  ├─ logo.png               站点 logo / apple-touch-icon
+│  └─ favicon-32.png / favicon-64.png
+├─ data/
+│  ├─ teachers.js            生成产物：评价库 → window.UESTC_DB
+│  ├─ faculty.js             生成产物：教师主页 → window.UESTC_FACULTY
+│  └─ build_report.txt       评价库清洗报告
+├─ tools/
+│  ├─ build_data.py          评价库生成器（读 xlsx）
+│  └─ fetch_faculty.py       教师主页抓取 + 履历生成器（含隐私清洗）
+├─ .github/workflows/deploy.yml  GitHub Pages 自动发布
+├─ robots.txt / sitemap.xml   搜索引擎抓取配置
+├─ .nojekyll                  GitHub Pages 分支发布时需要
+└─ LICENSE                    MIT
+```
+
+## 本地预览
+
+```powershell
+cd UESTC_teacher_DB
+python -m http.server 8123 --bind 127.0.0.1
+```
+
+打开 <http://127.0.0.1:8123/>。直接双击 `index.html`（`file://`）也能用 —— 数据是以 `<script>` 形式内嵌的，起本地服务器只是更接近线上环境。
+
+## 页面路由
+
+| 路由 | 说明 |
+| --- | --- |
+| `#/` | 检索首页：搜索框 + 「只看有评价 / 全部老师」+ 分类下拉 + 标签 chips |
+| `#/t/<姓名>` | 老师详情：统计、老师级标签、官方履历、照片、按「分类 / 课程」分组的评价原文 |
+| `#/about` | 关于：数据概览、免责声明、更新说明 |
+
+课程横比视角（`#/c/<课程>`）本期未做。hash 路由不产生独立请求，故 `sitemap.xml` 只登记入口页。
+
+## 数据管线
+
+数据来源分两条线，均**离线**执行，产物直接入库（`data/*.js` 提交进仓库，站点无需运行期构建）。
+
+### 1. 评价库（`data/teachers.js`）
+
+```powershell
+python -m pip install openpyxl pypinyin
+python tools/build_data.py
+```
+
+读知识库里的 `选课指南_课程评价.xlsx`，逐页签定位表头（各页签列名不一致），清洗后输出 `data/teachers.js` 与 `data/build_report.txt`。当前产物规模：
+
+- 读取 2758 行 → **入库评价 691 条**、**老师 1923 位**、**课程 1260 门**、**11 个分类**
+- 老师名拆分（`张三;李四` / `张三、李四` / `张三(教练)` 等写法统一）、同名合并、按 `(老师, 课程, 原文归一化)` 去重
+- 构建期用 `pypinyin` 生成全拼与首字母索引，运行时零依赖
+
+数据源路径写在 `tools/build_data.py` 顶部的 `SRC` 常量里，换机器时改这一行即可。
+
+### 2. 教师主页履历（`data/faculty.js`）
+
+```powershell
+python tools/fetch_faculty.py all      # 抓名册 / 学院表 / 逐位老师主页（联网，带缓存）
+python tools/fetch_faculty.py build    # 有缓存时只重新生成 data/faculty.js（离线）
+```
+
+子命令：`roster` / `colleges` / `profiles` / `relists` / `build` / `all`，支持 `--limit`、`--force`。
+网络缓存（名册、学院表、姓名匹配表、每位老师的原始主页 JSON）写在 `tools/_cache/`，**已在 `.gitignore` 中排除**；重新生成前先跑一次 `all` 把缓存抓回来即可。
+
+当前产物覆盖：**1000 位老师**有主页信息，其中 **935 位**含所属院系、**518 位**含照片。
+
+#### 隐私清洗
+
+教师主页抓取结果在构建期做以下处理（见 `tools/fetch_faculty.py` 的 `_strip_priv`）：
+
+- 邮箱、电话、传真、地址等**联系方式字段整体剔除**；
+- 官网反爬用的 40+ 位十六进制混淆串清除；
+- 正文自由文本里出现的**手机号整句丢弃**（号码常独占一句「联系方式：1xx…」，只删号码会留下残句）；
+- 清洗后复核：文字字段中手机号 / 邮箱命中数均为 0。
+
+### 检索排序
+
+精确名(100) → 首字母(95) → 全拼(90) → 姓名前缀(80) → 首字母前缀(70) → 全拼前缀(65) → 姓名包含(50) → 拼音包含(40)；同分按「评价条数 → 首字母」排序。
+
+### 自动标签
+
+15 类标签，按极性分为正面 / 中性 / 负面，关键词匹配时带**否定前缀保护**（向前看两个非空白字符，遇到「不 / 没 / 别 / 无 / 未 / 非 / 莫」则视为否定，不计入）。标签由程序归纳，**仅供参考**，请以评价原文为准。
+
+## 免责声明
+
+- 标签为机器归纳，可能误判。
+- 评价原文未经删改（仅去除空白与重复），观点属于原作者，本站不背书。
+- 负面内容默认隐藏，可用「显示负面评价」开关查看，标签与原文均按原样呈现。
+- 同名老师默认视作同一人，仅当明显为两人时另行区分。
+- 教师履历来自学校公开教师主页，仅作选课参考；如信息有误或本人希望调整，请提 Issue 联系。
+- 内容仅供参考，请勿据此对老师作出人身攻击。
+
+## 发布到 GitHub Pages
+
+仓库根目录即站点根目录（零构建），已配置 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)：
+
+- 推送到 `main` 或手动 `workflow_dispatch` 触发；
+- `actions/configure-pages` 在首次运行时自动开启 Pages（Source = GitHub Actions）；
+- `actions/upload-pages-artifact` 打包根目录 → `actions/deploy-pages` 发布。
+
+若想改用分支发布：仓库 Settings → Pages → Source 选 `Deploy from a branch`，分支选 `main`、目录选 `/(root)`（`.nojekyll` 已就位）。
+
+## 许可
+
+代码以 [MIT](LICENSE) 许可发布，可自由使用与修改。
+
+站点收录的**评价原文**来自同学自发填写的选课交流文档，**教师履历**来自学校公开教师主页，二者版权归原作者 / 原出处，不在 MIT 授权范围内，仅供校内交流参考。

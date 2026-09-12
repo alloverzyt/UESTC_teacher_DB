@@ -1,0 +1,16 @@
+# —— 抓取缓存（中间产物，体积大，不入库）——
+# tools/fetch_faculty.py 的网络缓存：名册、学院表、姓名匹配表、每位老师的原始主页 JSON。
+# 想重新生成 data/faculty.js，先跑 `python tools/fetch_faculty.py all` 重新抓取。
+tools/_cache/
+
+# —— Python ——
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# —— 编辑器 / 系统 ——
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://alloverzyt.github.io/UESTC_teacher_DB/sitemap.xml
