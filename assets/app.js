@@ -459,6 +459,10 @@
           '<a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">Discussions</a>。' +
           '评论属个人观点，不代表本站立场；带骚扰、人身攻击或隐私信息的内容会被删除。</p>' +
         '<div class="giscus" id="giscus-box"></div>' +
+        '<p class="hint">先在评论框上方点「使用 GitHub 登录」完成授权才能提交。' +
+          '如果评论框加载不出来、或登录按钮点了没反应（常见于浏览器拦截第三方 Cookie），' +
+          '可直接到 <a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">GitHub Discussions</a> ' +
+          '搜索「' + esc(name) + '」留言。</p>' +
       '</div>';
   }
 
