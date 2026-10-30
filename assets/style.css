@@ -167,6 +167,16 @@ html.drawer-open { overflow: hidden; }
   background: var(--warn-bg); color: var(--warn-fg);
   border-bottom: 1px solid var(--warn-bd);
   font-size: 12.5px; padding: .5em 0;
+  overflow: hidden;
+  max-height: 200px;
+  transition: max-height .35s ease, opacity .3s ease,
+              padding .35s ease, border-bottom-width .35s ease;
+}
+/* 10 秒后或点 × 后收起 */
+.notice.collapsed {
+  max-height: 0; opacity: 0;
+  padding-top: 0; padding-bottom: 0;
+  border-bottom-width: 0;
 }
 .notice strong { font-weight: 700; }
 .notice .container { position: relative; padding-right: 2.2em; }

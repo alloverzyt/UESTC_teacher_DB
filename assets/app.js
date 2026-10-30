@@ -596,18 +596,26 @@
     if (e.target.closest('a')) rootEl.classList.remove('drawer-open');
   };
 
-  /* 顶部「机器归纳，仅供参考」提示条可关闭 */
+  /* 顶部「机器归纳，仅供参考」提示条：10 秒后自动收起，点 × 立即收起且永久隐藏 */
   (function () {
     var notice = document.getElementById('notice');
     if (!notice) return;
     var KEY = 'uestc-notice-hidden';
-    var hide = function () {
-      notice.style.display = 'none';
-      try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    var timer = null;
+    var collapse = function (remember) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (notice.classList.contains('collapsed')) return;
+      notice.classList.add('collapsed');
+      /* 动画结束后彻底移出布局，避免留下不可点的空白 */
+      setTimeout(function () { notice.hidden = true; }, 420);
+      if (remember) { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
     };
-    try { if (localStorage.getItem(KEY) === '1') { notice.style.display = 'none'; return; } } catch (e) {}
+    try {
+      if (localStorage.getItem(KEY) === '1') { notice.hidden = true; return; }
+    } catch (e) {}
     var x = document.getElementById('notice-x');
-    if (x) x.onclick = hide;
+    if (x) x.onclick = function () { collapse(true); };
+    timer = setTimeout(function () { collapse(false); }, 10000);
   })();
 
   document.getElementById('footer-meta').textContent =
