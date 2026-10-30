@@ -82,7 +82,7 @@
   /* ---------------- 全局状态 ---------------- */
   var state = {
     q: '',
-    onlyReviewed: true,
+    onlyReviewed: false,   /* 默认展示全部老师，有评价的排在前面 */
     tags: [],
     category: '',
     limit: 40,
@@ -241,12 +241,14 @@
     document.getElementById('rstat').innerHTML = '<b style="color:var(--fg)">共 ' + list.length +
       ' 位老师</b>' + (state.q
         ? ' · 匹配「' + esc(state.q) + '」'
-        : (state.onlyReviewed ? ' · 已收录 ' + reviewedCount + ' 位有评价老师' : ''));
+        : (state.onlyReviewed
+            ? ' · 已收录 ' + reviewedCount + ' 位有评价老师'
+            : ' · 其中 ' + reviewedCount + ' 位有评价原文'));
 
     var box = document.getElementById('tlist');
     if (!list.length) {
       box.innerHTML = '<div class="empty"><b>没有找到匹配的老师</b>' +
-        '试试只输入姓氏、全拼或首字母，或切换「全部老师」。</div>';
+        '试试只输入姓氏、全拼或首字母，或清除已选的标签与分类。</div>';
     } else {
       box.innerHTML = '<div class="table-wrap"><table class="very-basic">' +
         '<thead><tr><th>姓名</th><th>授课课程</th>' +
@@ -394,6 +396,72 @@
     return out.join('');
   }
 
+  /* ---------------- 补充评价（giscus，评论存于仓库 Discussions） ----------------
+     每位老师对应一个 Discussion，标题即老师姓名（mapping = specific），
+     因此在本页发表的评论会自动归到该老师名下，无需后端。 */
+  var GISCUS = {
+    repo: 'alloverzyt/UESTC_teacher_DB',
+    repoId: 'R_kgDOUX4K7A',
+    category: 'Announcements',
+    categoryId: 'DIC_kwDOUX4K7M4DJ-NQ'
+  };
+
+  function giscusTheme() {
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+      ? 'dark' : 'light';
+  }
+
+  function mountGiscus(term) {
+    var box = document.getElementById('giscus-box');
+    if (!box) return;
+    box.innerHTML = '';
+    var s = document.createElement('script');
+    s.src = 'https://giscus.app/client.js';
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    var attrs = {
+      'data-repo': GISCUS.repo,
+      'data-repo-id': GISCUS.repoId,
+      'data-category': GISCUS.category,
+      'data-category-id': GISCUS.categoryId,
+      'data-mapping': 'specific',
+      'data-term': term,
+      'data-strict': '1',
+      'data-reactions-enabled': '0',
+      'data-emit-metadata': '0',
+      'data-input-position': 'top',
+      'data-theme': giscusTheme(),
+      'data-lang': 'zh-CN',
+      'data-loading': 'eager'
+    };
+    Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
+    box.appendChild(s);
+  }
+
+  /* 系统深浅色切换时同步 giscus 主题 */
+  if (window.matchMedia) {
+    var mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+    var syncGiscusTheme = function () {
+      var f = document.querySelector('iframe.giscus-frame');
+      if (!f || !f.contentWindow) return;
+      f.contentWindow.postMessage(
+        { giscus: { setConfig: { theme: giscusTheme() } } }, 'https://giscus.app');
+    };
+    if (mqDark.addEventListener) mqDark.addEventListener('change', syncGiscusTheme);
+    else if (mqDark.addListener) mqDark.addListener(syncGiscusTheme);
+  }
+
+  function giscusSection(name) {
+    return '<div class="block-head">补充评价<span class="sub">用 GitHub 账号登录后发表</span></div>' +
+      '<div class="segment">' +
+        '<p class="hint" style="margin:0 0 .9em">每位老师对应一个讨论串，在这里发表的评论会自动归到' +
+          esc(name) + '老师名下，并同步到仓库的 ' +
+          '<a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">Discussions</a>。' +
+          '评论属个人观点，不代表本站立场；带骚扰、人身攻击或隐私信息的内容会被删除。</p>' +
+        '<div class="giscus" id="giscus-box"></div>' +
+      '</div>';
+  }
+
   function renderTeacher(name) {
     var t = findTeacher(name);
     if (!t) {
@@ -423,8 +491,12 @@
       '<div class="segment">' + reviewBody(t) + '</div>',
 
       '<div class="block-head">教师履历<span class="sub">电子科技大学教师主页</span></div>',
-      '<div class="segment">' + resumeBody(fac) + '</div>'
+      '<div class="segment">' + resumeBody(fac) + '</div>',
+
+      giscusSection(t.name)
     ].join('\n');
+
+    mountGiscus(t.name);
 
     document.getElementById('toggle-neg').onchange = function () {
       state.showNeg = this.checked;
@@ -482,6 +554,8 @@
       '    <li><strong>评价原文未经删改</strong>：仅去除空白与重复，观点属于原作者，本站不背书。</li>',
       '    <li><strong>负面内容默认隐藏</strong>：可在检索页或老师页用「显示负面评价」开关查看，标签与原文均按原样呈现。</li>',
       '    <li><strong>同名合并</strong>：同名老师默认视作同一人，仅当明显为两人时另行区分。</li>',
+      '    <li><strong>补充评价需登录</strong>：老师页底部的评论区由 GitHub Discussions 承载，' +
+        '需用 GitHub 账号登录后发表；评论不计入上方「评价数」统计。</li>',
       '    <li><strong>仅供参考</strong>：请结合课程大纲、个人规划综合判断，请勿据此对老师作出人身攻击。</li>',
       '  </ul>',
       '  <h3>数据来源与更新</h3>',

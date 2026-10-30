@@ -406,6 +406,10 @@ table.kv td { padding: .3em 0; vertical-align: top; }
 .copy:hover { background: var(--btn-hover); }
 .copy.done { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-bd); }
 
+/* 补充评价（giscus 评论框） */
+.giscus { min-height: 120px; }
+.giscus iframe { width: 100% !important; border: 0; }
+
 /* ---------------- 关于页 ---------------- */
 .about h3 { border-bottom: 1px solid var(--border); padding-bottom: .3em; }
 .about .meta-line { font-size: 12.5px; color: var(--fg-weak); margin-top: 1.6em; }

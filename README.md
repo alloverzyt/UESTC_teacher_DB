@@ -12,9 +12,10 @@
 - **评价原文 + 自动标签**：15 类标签按关键词归纳，正负极性分开；评价原文只去空白与重复，不改写。
 - **官方履历**：抓取学校教师主页，保留职称、导师类型、学位、所属院系、研究方向、简介、获奖等公开信息。
 - **教师照片**：主页有头像的会显示（`referrerpolicy="no-referrer"` + 懒加载 + 加载失败自动隐藏）。
-- **零构建零依赖**：原生 HTML / CSS / JS，无打包器、无框架、无 CDN；双击 `index.html` 即可离线使用。
+- **零构建零依赖**：原生 HTML / CSS / JS，无打包器、无框架；除老师页的可选评论框（giscus）外，所有资源都托管在本仓库，双击 `index.html` 即可离线使用。
 - **深浅色自适应**：`prefers-color-scheme` 跟随系统。
 - **隐私优先**：构建期剔除邮箱、电话、地址等联系方式字段，正文自由文本中的手机号整句丢弃。
+- **可留言补充**：老师页底部接入 giscus，GitHub 登录即可评论，讨论串按老师姓名自动归位（见下文）。
 
 ## 技术选型
 
@@ -137,6 +138,19 @@ python tools/fetch_faculty.py build    # 有缓存时只重新生成 data/facult
 
 评价原文按「保留原意、不改写」原则收录，因此对评价内容的更正通常只做**标注或补充说明**。
 
+### 页面评论（giscus）
+
+每位老师的详情页底部有一个评论区，由 [giscus](https://giscus.app) 承载：
+
+- 评论保存为仓库的 **GitHub Discussions**，不在本站数据库里，站点仍是纯静态、无后端；
+- 讨论串标题 = 老师姓名（`mapping = specific`），所以评论会自动挂到对应老师名下；
+- 读者需用 **GitHub 账号登录**后才能发表，没有匿名入口，也算一层基本的反滥用；
+- 评论**不计入**「评价数」统计——那个数字只统计原始评价表的条目，避免两类来源混在一起；
+- 主题跟随系统深浅色自动切换。
+
+首次启用需要在仓库上安装 giscus App：<https://github.com/apps/giscus> → Install → 选择本仓库。
+配置写死在 [assets/app.js](assets/app.js) 的 `GISCUS` 常量里（`repoId` / `categoryId`），换仓库时同步改这三处。
+
 ## 发布到 GitHub Pages
 
 仓库根目录即站点根目录（零构建），已配置 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)：
@@ -146,6 +160,8 @@ python tools/fetch_faculty.py build    # 有缓存时只重新生成 data/facult
 - `actions/upload-pages-artifact` 打包根目录 → `actions/deploy-pages` 发布。
 
 > 若工作流首跑报 `Create Pages site failed. Error: Resource not accessible by integration`，说明默认令牌无权代建 Pages：到仓库 **Settings → Pages → Source** 手动选一次 **GitHub Actions**，再重跑工作流即可。
+
+`main` 已开启分支保护（对管理员同样生效）：**禁止 force push、禁止删除分支**，但不要求 PR 评审，所以仍然可以直接 `git push`。这样即使误敲 `--force` 也只会被拒绝，不会把已发布的历史冲掉。
 
 若想改用分支发布：仓库 Settings → Pages → Source 选 `Deploy from a branch`，分支选 `main`、目录选 `/(root)`（`.nojekyll` 已就位）。
 
