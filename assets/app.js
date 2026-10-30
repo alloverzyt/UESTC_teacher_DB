@@ -460,7 +460,8 @@
           '评论属个人观点，不代表本站立场；带骚扰、人身攻击或隐私信息的内容会被删除。</p>' +
         '<div class="giscus" id="giscus-box"></div>' +
         '<p class="hint">先在评论框上方点「使用 GitHub 登录」完成授权才能提交。' +
-          '如果评论框加载不出来、或登录按钮点了没反应（常见于浏览器拦截第三方 Cookie），' +
+          '如果评论框加载不出来、或点了「评论」毫无反应（常见原因：GitHub 加速器把 api.github.com 劫持到本机 127.0.0.1，' +
+          '浏览器禁止公网页面访问回环地址；或浏览器拦截第三方 Cookie），' +
           '可直接到 <a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">GitHub Discussions</a> ' +
           '搜索「' + esc(name) + '」留言。</p>' +
       '</div>';
