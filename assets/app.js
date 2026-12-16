@@ -40,7 +40,7 @@
     return '<span class="label ' + polarity(tag) + '">' + esc(tag) +
       (n ? '<span class="n">×' + n + '</span>' : '') + '</span>';
   }
-  /* 统一按「显示负面评价」开关过滤标签 */
+  /* 统一按「显示负面标签」开关过滤标签 */
   function labelsHtml(list, counts, limit) {
     var out = [], shown = 0;
     for (var i = 0; i < (list || []).length; i++) {
@@ -85,8 +85,9 @@
     onlyReviewed: false,   /* 默认展示全部老师，有评价的排在前面 */
     tags: [],
     category: '',
+    filtersOpen: false,
     limit: 40,
-    showNeg: false      /* 「显示负面评价」默认关闭 */
+    showNeg: false      /* 「显示负面标签」默认关闭 */
   };
 
   /* ---------------- 检索 ---------------- */
@@ -143,7 +144,7 @@
       '<div class="segment">',
       '  <div class="input">',
       '    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-      '    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="键入老师姓名、全拼或首字母，如 李红 / lihong / lh">',
+      '    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="老师姓名、全拼或首字母" placeholder="如 李红 / lihong / lh">',
       '    <button class="clear-btn" id="clr" title="清空">×</button>',
       '  </div>',
       '  <div class="toolbar">',
@@ -151,19 +152,27 @@
       '      <button id="seg-rev" class="' + (state.onlyReviewed ? 'on' : '') + '">只看有评价</button>',
       '      <button id="seg-all" class="' + (state.onlyReviewed ? '' : 'on') + '">全部老师</button>',
       '    </div>',
-      '    <select class="dropdown" id="cat"></select>',
-      '    ' + toggleHtml('toggle-neg', '显示负面评价'),
+      '    <button id="filters-btn" aria-controls="filters" aria-expanded="' + state.filtersOpen + '">筛选</button>',
+      '    <div id="filters">',
+      '      <select class="dropdown" aria-label="课程分类" id="cat"></select>',
+      '      ' + toggleHtml('toggle-neg', '显示负面标签'),
+      '      <div class="labels pick" id="tagchips"></div>',
+      '    </div>',
       '  </div>',
-      '  <div class="labels pick" id="tagchips"></div>',
       '</div>',
       '<p class="hint" id="rstat"></p>',
       '<div id="tlist"></div>',
       '<div id="more-wrap"></div>',
-      '<p class="hint">支持 <code>李红</code> 中文、<code>lihong</code> 全拼、<code>lh</code> 首字母；点击标签可叠加筛选。负面标签默认隐藏，可用「显示负面评价」开关查看。</p>'
+      '<p class="hint">支持 <code>李红</code> 中文、<code>lihong</code> 全拼、<code>lh</code> 首字母；点击标签可叠加筛选。负面标签默认隐藏，可用「显示负面标签」开关查看。</p>'
     ].join('\n');
 
     var input = document.getElementById('q');
     input.value = state.q;
+
+    document.getElementById('filters-btn').onclick = function () {
+      state.filtersOpen = !state.filtersOpen;
+      this.setAttribute('aria-expanded', state.filtersOpen);
+    };
 
     var cat = document.getElementById('cat');
     cat.innerHTML = '<option value="">全部分类</option>' +
@@ -231,12 +240,16 @@
     };
 
     paint();
-    if (state.q) { input.focus(); input.setSelectionRange(state.q.length, state.q.length); }
+    if (state.q && !window.matchMedia('(max-width: 767px)').matches) {
+      input.focus(); input.setSelectionRange(state.q.length, state.q.length);
+    }
   }
 
   function paint() {
     var list = filtered();
     var show = list.slice(0, state.limit);
+    var nFilters = state.tags.length + (state.category ? 1 : 0);
+    document.getElementById('filters-btn').textContent = '筛选' + (nFilters ? ' · ' + nFilters : '');
 
     document.getElementById('rstat').innerHTML = '<b style="color:var(--fg)">共 ' + list.length +
       ' 位老师</b>' + (state.q
@@ -330,6 +343,7 @@
           var lbls = labelsHtml(e.tags || [], null, 0);
           return '<div class="quote"><p>' + esc(e.text) + '</p>' +
             (lbls ? '<div class="labels">' + lbls + '</div>' : '') +
+            (e.sources && e.sources.length ? '<small class="source">来源：' + esc(e.sources.join('、')) + '</small>' : '') +
             '<button class="copy" data-copy="' + esc(e.text) + '">复制</button></div>';
         }).join('') +
       '</div>';
@@ -338,11 +352,11 @@
     var hidden = hiddenNegCount(t.tags);
     var notice = (!state.showNeg && hidden)
       ? '<div class="message warn">已隐藏 ' + hidden + ' 个负面标签（如「避雷」「给分低」）。' +
-        '打开上方「显示负面评价」即可查看。</div>'
+        '打开上方「显示负面标签」即可查看。</div>'
       : '';
 
     return notice + body +
-      '<p class="hint">标签由程序按关键词自动归纳，评价原文未经修改，仅供参考。</p>';
+      '<p class="hint">标签由程序按关键词自动归纳，评价摘录仅供参考。</p>';
   }
 
   /* 履历条目：日期与单位在构建期以「 · 」分段，这里拆成左右两栏更好读 */
@@ -492,7 +506,7 @@
 
       '<div class="block-head">学生评价<span class="sub">共 ' + t.stats.count + ' 条原文 · ' +
         t.courses.length + ' 门课程</span>' +
-        '<span style="margin-left:auto">' + toggleHtml('toggle-neg', '显示负面评价') + '</span></div>',
+        '<span style="margin-left:auto">' + toggleHtml('toggle-neg', '显示负面标签') + '</span></div>',
       '<div class="segment">' + reviewBody(t) + '</div>',
 
       '<div class="block-head">教师履历<span class="sub">电子科技大学教师主页</span></div>',
@@ -533,6 +547,9 @@
 
   /* ---------------- 关于页 ---------------- */
   function renderAbout() {
+    var sources = META.sources && META.sources.length ? META.sources.map(function (s) {
+      return esc(s.name) + '（' + esc(s.count) + ' 条）';
+    }).join('<br>') : esc(META.source);
     app.innerHTML = [
       '<a class="back" href="#/">← 返回检索</a>',
       '<div class="block-head">关于本站</div>',
@@ -542,7 +559,7 @@
         '的检索形态：数据与前端分离，构建期产出一份静态数据，前端纯本地检索，无后端、无追踪。</p>',
       '  <h3>数据概览</h3>',
       kv([
-        ['评价来源', esc(META.source)],
+        ['评价来源', sources],
         ['生成时间', esc(META.generated)],
         ['收录老师', META.teacherCount + ' 位（其中有评价原文 ' + reviewedCount + ' 位）'],
         ['收录课程', META.courseCount + ' 门'],
@@ -556,16 +573,17 @@
       '  <p>' + esc(META.disclaimer) + '</p>',
       '  <ul>',
       '    <li><strong>标签为机器归纳</strong>：按关键词规则自动匹配，可能出现误判，请以评价原文为准。</li>',
-      '    <li><strong>评价原文未经删改</strong>：仅去除空白与重复，观点属于原作者，本站不背书。</li>',
-      '    <li><strong>负面内容默认隐藏</strong>：可在检索页或老师页用「显示负面评价」开关查看，标签与原文均按原样呈现。</li>',
+      '    <li><strong>选课评价为往届同学观点</strong>：摘录与课程有关的内容，去除隐私信息及重复，本站不背书。</li>',
+      '    <li><strong>负面标签默认隐藏</strong>：可在检索页或老师页用「显示负面标签」开关查看，不影响评价原文的显示。</li>',
       '    <li><strong>同名合并</strong>：同名老师默认视作同一人，仅当明显为两人时另行区分。</li>',
       '    <li><strong>补充评价需登录</strong>：老师页底部的评论区由 GitHub Discussions 承载，' +
         '需用 GitHub 账号登录后发表；评论不计入上方「评价数」统计。</li>',
       '    <li><strong>仅供参考</strong>：请结合课程大纲、个人规划综合判断，请勿据此对老师作出人身攻击。</li>',
       '  </ul>',
       '  <h3>数据来源与更新</h3>',
-      '  <p>评价来自同学自发填写的选课交流文档；教师履历来自学校教师主页，仅保留职称、学位、简介、获奖等公开信息，' +
-        '联系方式等隐私字段已在构建期剔除。更新时把新表放回知识库，依次运行 ' +
+      '  <p>评价来自同学分享的选课交流表和往届选课指南、建议。同一条评价可能出现在多份资料中，合并后保留各个来源，' +
+        '因此各来源条数之和可能高于评价总数。教师履历来自学校教师主页，仅保留职称、学位、简介、获奖等公开信息，' +
+        '联系方式等隐私字段已在构建期剔除。更新时将资料放回知识库，依次运行 ' +
         '<code>python tools/build_data.py</code>、<code>python tools/fetch_faculty.py profiles</code>、' +
         '<code>python tools/fetch_faculty.py build</code> 重新生成静态数据即可。</p>',
       '  <p class="meta-line">站点名称：UESTC_teacher_DB</p>',
@@ -601,7 +619,7 @@
     if (e.target.closest('a')) rootEl.classList.remove('drawer-open');
   };
 
-  /* 顶部「机器归纳，仅供参考」提示条：10 秒后自动收起，点 × 立即收起且永久隐藏 */
+  /* 提示条：2 秒后自动收起，点 × 立即收起且永久隐藏 */
   (function () {
     var notice = document.getElementById('notice');
     if (!notice) return;
@@ -620,7 +638,7 @@
     } catch (e) {}
     var x = document.getElementById('notice-x');
     if (x) x.onclick = function () { collapse(true); };
-    timer = setTimeout(function () { collapse(false); }, 10000);
+    timer = setTimeout(function () { collapse(false); }, 2000);
   })();
 
   document.getElementById('footer-meta').textContent =

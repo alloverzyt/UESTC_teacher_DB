@@ -3,6 +3,9 @@
 # 想重新生成 data/faculty.js，先跑 `python tools/fetch_faculty.py all` 重新抓取。
 tools/_cache/
 
+# 旧版离线预览目录，不重复发布
+/local-only/
+
 # —— Python ——
 __pycache__/
 *.py[cod]

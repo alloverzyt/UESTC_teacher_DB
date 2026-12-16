@@ -8,6 +8,7 @@ UESTC_teacher_DB 数据生成器
 
 用法: python tools/build_data.py
 """
+import argparse
 import json
 import re
 import sys
@@ -20,9 +21,13 @@ import openpyxl
 from pypinyin import Style, lazy_pinyin
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = Path(r"C:\Users\31193\Documents\Dsh\study-kb\data_raw\05_选课新生\选课指南_课程评价.xlsx")
-OUT_JS = ROOT / "data" / "teachers.js"
-OUT_REPORT = ROOT / "data" / "build_report.txt"
+SRC = ROOT.parent / 'study-kb/data_raw/05_选课新生/选课指南_课程评价.xlsx'
+GUIDES = {
+    'guide2024.json': '2024选课指南（来自学长学姐们的老师评价）.docx',
+    'fresh.json': '大一下选课指南.pdf',
+    'advice.json': '选课建议i.doc',
+    'guide2021.json': '选课指南2021.pdf',
+}
 
 SKIP_SHEETS = {"使用说明", "建议与改进"}
 
@@ -149,21 +154,48 @@ def match_tags(text):
 
 
 def main():
-    if not SRC.exists():
-        print(f"[FATAL] 找不到数据源: {SRC}")
-        return 1
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--xlsx', type=Path, default=SRC)
+    args = parser.parse_args()
+    out_js = ROOT / 'data/teachers.js'
+    out_report = ROOT / 'data/build_report.txt'
 
-    wb = openpyxl.load_workbook(SRC, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(args.xlsx, read_only=True, data_only=True)
 
     # teacher_name -> {courses: [..], entries: [ {course, category, text} ]}
     teachers = OrderedDict()
     course_map = OrderedDict()   # key -> {name, category, teachers:set}
-    seen_entry = set()           # (teacher, course_key, text_key)
+    seen_entry = {}              # (teacher, course_key, text_key) -> entry
+    counts = {s: 0 for s in [args.xlsx.name, *GUIDES.values()]}
 
     stat = {
         "rows_total": 0, "rows_no_teacher": 0, "rows_no_course": 0,
-        "entries_raw": 0, "entries_kept": 0, "entries_dup": 0, "entries_junk": 0,
+        "entries_raw": 0, "entries_dup": 0, "entries_junk": 0,
     }
+
+    def add(name, course, category, texts, source):
+        ckey = norm_key(course)
+        cinfo = course_map.setdefault(ckey, {'name': course, 'category': category, 'teachers': set()})
+        if cinfo['category'] == '未分类课程':
+            cinfo['category'] = category
+        cinfo['teachers'].add(name)
+        teacher = teachers.setdefault(name, {'courses': [], 'entries': []})
+        if ckey not in teacher['courses']:
+            teacher['courses'].append(ckey)
+        for text in texts:
+            normalized = norm_key(text)
+            # 同一段在不同指南中常有逗号、句号或换行差异；保留数字小数点和正负号。
+            key = (name, ckey, re.sub(r'[,。;、!]', '', normalized) or normalized)
+            if key not in seen_entry:
+                entry = {'course': cinfo['name'], 'category': category, 'text': text, 'sources': []}
+                teacher['entries'].append(entry)
+                seen_entry[key] = entry
+            else:
+                stat['entries_dup'] += 1
+            sources = seen_entry[key]['sources']
+            if source not in sources:
+                sources.append(source)
+                counts[source] += 1
 
     for sheet in wb.sheetnames:
         if sheet in SKIP_SHEETS:
@@ -201,9 +233,6 @@ def main():
                 stat["rows_no_teacher"] += 1
                 continue
 
-            ckey = norm_key(course_raw)
-            cinfo = course_map.setdefault(ckey, {"name": course_raw, "category": sheet, "teachers": set()})
-
             texts = []
             for j in eval_cols:
                 if j >= len(r):
@@ -218,21 +247,16 @@ def main():
                 texts.append(t)
 
             for name in names:
-                cinfo["teachers"].add(name)
-                tinfo = teachers.setdefault(name, {"courses": [], "entries": []})
-                if ckey not in tinfo["courses"]:
-                    tinfo["courses"].append(ckey)
-                for t in texts:
-                    key = (name, ckey, norm_key(t))
-                    if key in seen_entry:
-                        stat["entries_dup"] += 1
-                        continue
-                    seen_entry.add(key)
-                    tinfo["entries"].append({"course": cinfo["name"], "ckey": ckey,
-                                             "category": sheet, "text": t})
-                    stat["entries_kept"] += 1
+                add(name, course_raw, sheet, texts, args.xlsx.name)
 
     wb.close()
+    for filename, source in GUIDES.items():
+        rows = json.loads((ROOT / 'tools' / filename).read_text(encoding='utf-8-sig'))
+        for i, row in enumerate(rows, 1):
+            name, course, category, text = map(clean_text, row)
+            if any(is_junk(v) for v in (name, course, category, text)) or re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
+                raise ValueError(f'{filename} 第 {i} 条请复核')
+            add(name, course, category, [text], source)
 
     # ------------------------------------------------------------ 组装输出
     out_teachers = []
@@ -268,8 +292,7 @@ def main():
             "tags": tags,
             "tagCounts": tag_count,
             "stats": {"count": len(entries), "positive": pos, "negative": neg},
-            "entries": [{"course": e["course"], "category": e["category"],
-                         "text": e["text"], "tags": e["tags"]} for e in entries],
+            "entries": entries,
         })
 
     out_teachers.sort(key=lambda t: (-t["stats"]["count"], t["name"]))
@@ -293,46 +316,48 @@ def main():
     data = {
         "meta": {
             "title": "UESTC 教师评价库",
-            "source": SRC.name,
+            "source": '、'.join(counts),
+            "sources": [{'name': s, 'count': n} for s, n in counts.items()],
             "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "teacherCount": len(out_teachers),
             "courseCount": len(out_courses),
             "entryCount": sum(t["stats"]["count"] for t in out_teachers),
             "categories": categories,
-            "disclaimer": "本页内容来自同学自发填写的选课交流文档，标签由程序按关键词自动归纳，仅供参考，不代表平台立场。",
+            "disclaimer": "本页内容来自往届选课交流表和选课指南，标签由程序按关键词自动归纳，仅供参考，不代表平台立场。",
         },
         "teachers": out_teachers,
         "courses": out_courses,
     }
 
-    OUT_JS.parent.mkdir(parents=True, exist_ok=True)
+    out_js.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    OUT_JS.write_text("window.UESTC_DB = " + payload + ";\n", encoding="utf-8")
+    out_js.write_text("window.UESTC_DB = " + payload + ";\n", encoding="utf-8")
 
     lines = [
         "UESTC_teacher_DB 数据生成报告",
         "=" * 46,
-        f"数据源      : {SRC}",
+        '按来源统计（同一评价可有多个来源）:',
+        *(f'  {s}: {n} 条' for s, n in counts.items()),
         f"生成时间    : {data['meta']['generated']}",
-        f"读取数据行  : {stat['rows_total']}",
+        f"表格数据行  : {stat['rows_total']}",
         f"  丢弃(无课程): {stat['rows_no_course']}",
         f"  丢弃(无老师): {stat['rows_no_teacher']}",
         f"评价单元格  : {stat['entries_raw']}",
         f"  丢弃(脏值) : {stat['entries_junk']}",
-        f"  丢弃(重复) : {stat['entries_dup']}",
-        f"  入库评价   : {stat['entries_kept']}",
+        f"合并重复    : {stat['entries_dup']}",
+        f"入库评价    : {len(seen_entry)}",
         "-" * 46,
         f"老师数      : {len(out_teachers)}",
         f"课程数      : {len(out_courses)}",
         f"分类        : {', '.join(categories)}",
-        f"输出文件    : {OUT_JS}  ({OUT_JS.stat().st_size / 1024:.1f} KB)",
+        f"输出文件    : {out_js.name}  ({out_js.stat().st_size / 1024:.1f} KB)",
         "-" * 46,
         "评价数 Top 15 老师:",
     ]
     for t in out_teachers[:15]:
         lines.append(f"  {t['name']:<10} {t['stats']['count']:>4} 条  {'/'.join(t['tags'])}")
     report = "\n".join(lines) + "\n"
-    OUT_REPORT.write_text(report, encoding="utf-8")
+    out_report.write_text(report, encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     print(report)
     return 0
