@@ -82,6 +82,7 @@
   /* ---------------- 全局状态 ---------------- */
   var state = {
     q: '',
+    order: 'level',
     onlyReviewed: false,   /* 默认展示全部老师，有评价的排在前面 */
     tags: [],
     category: '',
@@ -105,8 +106,15 @@
     return -1;
   }
 
+  // 输入框保留原始标点和光标位置，单人、多人、回车共用同一份查询文本。
+  function queryText() {
+    return state.q.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '')
+      .replace(/^[\s,、;。./|]+|[\s,、;。./|]+$/g, '')
+      .replace(/老师(?=[\s,、;/|]|$)/g, '');
+  }
+
   function filtered() {
-    var q = state.q;
+    var q = queryText().trim().toLowerCase();
     var list = [];
     for (var i = 0; i < TEACHERS.length; i++) {
       var t = TEACHERS[i];
@@ -137,16 +145,148 @@
     return list.map(function (x) { return x.t; });
   }
 
+  /* 批量查询：只匹配完整姓名或唯一拼音，不把模糊搜索的首条当作本人。 */
+  var people = new Map(), courseNames = new Map(), sports = new Set();
+  function courseKey(s) {
+    return s.normalize('NFKC').toLowerCase().replace(/\s/g, '')
+      .replace(/([\u4e00-\u9fff])(iii|三)$/, '$13').replace(/([\u4e00-\u9fff])(ii|二)$/, '$12')
+      .replace(/([\u4e00-\u9fff])(i|一)$/, '$11');
+  }
+  DATA.courses.forEach(function (c) {
+    courseNames.set(courseKey(c.name), c.name);
+    // 表格体育页签混有无线通信课程，但无线电测向属于体育项目。
+    if (c.category === '体育' && !/^无线(?!电测向)/.test(c.name)) sports.add(c.name);
+  });
+  courseNames.set('体育', '体育');
+  TEACHERS.forEach(function (t) {
+    new Set([t.name.toLowerCase(), t.py, t.initials]).forEach(function (key) {
+      if (!key) return;
+      if (!people.has(key)) people.set(key, []);
+      people.get(key).push(t);
+    });
+  });
+
+  function batchQuery(raw) {
+    var lines = raw.trim().split(/[\n;；]+/), tokens = [], title = '';
+    if (people.has(raw.trim().toLowerCase())) return null;
+    lines.forEach(function (line) {
+      var pair = line.match(/^\s*([^:：]+)[:：](.*)$/);
+      if (pair) { title = pair[1].trim(); line = pair[2]; }
+      var words = line.trim().split(/[\s、,，/|]+/).filter(Boolean);
+      if (!pair && words.length && !people.has(words[0].toLowerCase()) &&
+          (courseNames.has(courseKey(words[0])) || /^(微积分|大学物理)[一二三123ⅠⅡⅢ]$/.test(words[0]))) {
+        title = words.shift();
+      }
+      words.forEach(function (word) {
+        var parts = [word];
+        // 仅当整段可拆成已知姓名时才处理没有分隔符的粘贴内容。
+        if (/^[\u4e00-\u9fff]{4,80}$/.test(word) && !people.has(word)) {
+          var paths = [[]];
+          for (var i = 0; i < word.length; i++) {
+            if (!paths[i]) continue;
+            for (var n = 2; n <= 4 && i+n <= word.length; n++) {
+              var part = word.slice(i, i+n);
+              if (people.has(part)) paths[i+n] = paths[i].concat(part);
+            }
+          }
+          if (paths[word.length]) parts = paths[word.length];
+        }
+        parts.forEach(function (part) { tokens.push({ title: title, word: part }); });
+      });
+    });
+    if (!title && tokens.length < 2) return null;
+    var matched = new Set(), issues = new Set(), groups = new Map(), auto = new Map();
+    function add(map, key, t) {
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key).add(t);
+    }
+    tokens.forEach(function (x) {
+      var key = x.word.replace(/老师$/, '').toLowerCase();
+      var hits = people.get(key) || [];
+      var t = hits.find(function (p) { return p.name.toLowerCase() === key; }) || (hits.length === 1 && hits[0]);
+      if (!t) { issues.add(x.word + (hits.length ? '（匹配多人，请用中文全名）' : '（未找到）')); return; }
+      matched.add(t);
+      if (x.title) add(groups, x.title, t);
+      else t.courses.forEach(function (c) { add(auto, sports.has(c) ? '体育' : c, t); });
+    });
+    // 优先展示可横向比较的课程；没有共同课的老师仍保留其授课记录。
+    var covered = new Set();
+    auto.forEach(function (set, c) {
+      if (set.size > 1) set.forEach(function (t) { covered.add(t); add(groups, c, t); });
+    });
+    auto.forEach(function (set, c) {
+      set.forEach(function (t) { if (!covered.has(t)) add(groups, c, t); });
+    });
+    return { groups: groups, count: matched.size, issues: Array.from(issues) };
+  }
+
+  function courseRow(t, title) {
+    var key = courseKey(title), tags = {}, positive = 0, negative = 0;
+    function matches(c) { return title === '体育' ? sports.has(c) : courseKey(c) === key; }
+    var courses = t.courses.filter(matches);
+    var entries = t.entries.filter(function (e) { return matches(e.course); });
+    entries.forEach(function (e) {
+      if (e.tags.some(isNeg)) negative++;
+      else if (e.tags.some(function (tag) { return POS.includes(tag); })) positive++;
+      e.tags.forEach(function (tag) { tags[tag] = (tags[tag] || 0) + 1; });
+    });
+    var net = positive - negative;
+    var level = !entries.length ? 0 : net >= 2 ? 3 : net === 1 ? 2 : 1;
+    var labels = Object.keys(tags).sort(function (a,b) { return tags[b] - tags[a]; });
+    return { t: t, courses: courses, entries: entries, level: level, labels: labels };
+  }
+
+  function compareHtml(row) {
+    var name = row.t.name, count = row.entries.length;
+    var level = ['暂无评价', '参考有限', '推荐', '优先推荐'][row.level];
+    return '<div class="compare-row"><div><a href="#/t/' + encodeURIComponent(name) + '">' + esc(name) + '</a>' +
+      '<small>' + (row.courses.length ? esc(row.courses.join('、')) : '未收录该课授课记录') + '</small></div>' +
+      '<div class="labels">' + labelsHtml(row.labels, null, 4) + '</div>' +
+      '<div class="level' + (row.level >= 2 ? ' high' : '') + '">' + level + '</div>' +
+      (count ? '<details><summary>查看 ' + count + ' 条本课评价</summary>' + row.entries.map(function (e) {
+        return '<p>' + esc(e.text) + '<small>' + esc(e.course + ' · ' + e.sources.join('、')) + '</small></p>';
+      }).join('') + '</details>' : '') + '</div>';
+  }
+
+  function paintBatch(batch) {
+    document.getElementById('more-wrap').innerHTML = '';
+    document.getElementById('rstat').innerHTML = '<span class="batch-summary"><b>已识别 ' + batch.count +
+      ' 位老师 · ' + batch.groups.size + ' 组</b><select class="dropdown" id="order" aria-label="组内排序">' +
+      '<option value="level">推荐优先</option><option value="count">评价数优先</option></select></span>' +
+      (batch.issues.length ? '<br>' + esc(batch.issues.join('、')) : '');
+    var order = document.getElementById('order');
+    order.value = state.order;
+    order.onchange = function () { state.order = this.value; paintBatch(batch); };
+    var html = '<details class="hint"><summary>推荐等级怎么算？</summary>仅统计本组评价，每条有正面标签记 +1，有负面标签记 −1（正负并存按 −1），其他记 0。合计 ≥2 为优先推荐，1 为推荐，其余为参考有限。同级按评价数排序。标签由机器归纳，不代表教学评分。体育汇总各项目，未注明学期的评价不计入指定学期。</details>';
+    batch.groups.forEach(function (teachers, title) {
+      var rows = Array.from(teachers, function (t) { return courseRow(t, title); });
+      rows.sort(function (a,b) {
+        var diff = b.entries.length - a.entries.length;
+        return state.order === 'level' ? b.level - a.level || diff : diff || b.level - a.level;
+      });
+      var base = courseKey(title).replace(/[123]$/, '');
+      var related = courseNames.get(base);
+      var fallback = !rows.some(function (r) { return r.entries.length; }) && base !== courseKey(title) && related && !batch.groups.has(related) &&
+        rows.some(function (r) { return r.t.entries.some(function (e) { return e.course === related; }); });
+      html += '<section class="compare"><div class="block-head">' + esc(title) + '<span class="sub">' + rows.length +
+        ' 位老师</span></div><div class="segment">' + (fallback ? '<p class="hint">暂无该学期评价。<a href="#/" data-related="' +
+          esc(related + '：' + rows.map(function (r) { return r.t.name; }).join('、')) + '">对比「' + esc(related) + '」未分学期的评价 →</a></p>' : '') +
+        rows.map(compareHtml).join('') + '</div></section>';
+    });
+    document.getElementById('tlist').innerHTML = html;
+  }
+
   /* ---------------- 首页 ---------------- */
   function renderHome() {
     app.innerHTML = [
       '<div class="block-head">教师检索<span class="sub">姓名 / 全拼 / 首字母</span></div>',
-      '<div class="segment">',
+      '<div class="segment" id="search-panel">',
       '  <div class="input">',
       '    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-      '    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="老师姓名、全拼或首字母" placeholder="如 李红 / lihong / lh">',
+      '    <textarea id="q" rows="1" autocomplete="off" spellcheck="false" aria-label="教师检索或批量查询" placeholder="输入姓名，或粘贴多位老师"></textarea>',
       '    <button class="clear-btn" id="clr" title="清空">×</button>',
       '  </div>',
+      '  <details class="hint"><summary>批量查询 · 多人按课程对比</summary>用空格、顿号或换行分隔姓名，自动匹配共同课程。也可每行指定一门课，例如：<br>微积分：高建、李红<br>体育：马强、梁媛<br>按 Shift + Enter 换行，或直接粘贴多行。<button type="button" id="example">填入示例</button></details>',
       '  <div class="toolbar">',
       '    <div class="btns">',
       '      <button id="seg-rev" class="' + (state.onlyReviewed ? 'on' : '') + '">只看有评价</button>',
@@ -163,11 +303,16 @@
       '<p class="hint" id="rstat"></p>',
       '<div id="tlist"></div>',
       '<div id="more-wrap"></div>',
-      '<p class="hint">支持 <code>李红</code> 中文、<code>lihong</code> 全拼、<code>lh</code> 首字母；点击标签可叠加筛选。负面标签默认隐藏，可用「显示负面标签」开关查看。</p>'
+      '<p class="hint single-tip">支持 <code>李红</code> 中文、<code>lihong</code> 全拼、<code>lh</code> 首字母；点击标签可叠加筛选。负面标签默认隐藏，可用「显示负面标签」开关查看。</p>'
     ].join('\n');
 
     var input = document.getElementById('q');
     input.value = state.q;
+    document.getElementById('example').onclick = function () {
+      input.value = '微积分：高建、李红、高中喜\n体育：马强、梁媛';
+      this.closest('details').open = false;
+      input.oninput();
+    };
 
     document.getElementById('filters-btn').onclick = function () {
       state.filtersOpen = !state.filtersOpen;
@@ -189,13 +334,15 @@
     clr.className = 'clear-btn' + (state.q ? ' on' : '');
 
     input.oninput = function () {
-      state.q = this.value.trim().toLowerCase();
+      state.q = this.value;
       state.limit = 40;
       clr.className = 'clear-btn' + (state.q ? ' on' : '');
       paint();
     };
     input.onkeydown = function (e) {
-      if (e.key === 'Enter') {
+      if (e.key === 'Escape') { clr.click(); return; }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && queryText() && !batchQuery(queryText())) {
+        e.preventDefault();
         var list = filtered();
         if (list.length) location.hash = '#/t/' + encodeURIComponent(list[0].name);
       }
@@ -234,6 +381,14 @@
     };
 
     document.getElementById('tlist').onclick = function (e) {
+      var related = e.target.closest('[data-related]');
+      if (related) {
+        e.preventDefault();
+        input.value += '\n' + related.dataset.related;
+        input.oninput();
+        document.querySelector('#tlist section:last-child').scrollIntoView({ block: 'center' });
+        return;
+      }
       var tr = e.target.closest('tr.link');
       if (!tr) return;
       location.hash = '#/t/' + encodeURIComponent(tr.getAttribute('data-name'));
@@ -246,14 +401,21 @@
   }
 
   function paint() {
+    var input = document.getElementById('q');
+    input.style.height = 'auto';
+    input.style.height = input.scrollHeight + 'px';
+    var query = queryText();
+    var batch = batchQuery(query);
+    document.getElementById('search-panel').classList.toggle('batch', !!batch);
+    if (batch) return paintBatch(batch);
     var list = filtered();
     var show = list.slice(0, state.limit);
     var nFilters = state.tags.length + (state.category ? 1 : 0);
     document.getElementById('filters-btn').textContent = '筛选' + (nFilters ? ' · ' + nFilters : '');
 
     document.getElementById('rstat').innerHTML = '<b style="color:var(--fg)">共 ' + list.length +
-      ' 位老师</b>' + (state.q
-        ? ' · 匹配「' + esc(state.q) + '」'
+      ' 位老师</b>' + (query
+        ? ' · 匹配「' + esc(query) + '」'
         : (state.onlyReviewed
             ? ' · 已收录 ' + reviewedCount + ' 位有评价老师'
             : ' · 其中 ' + reviewedCount + ' 位有评价原文'));
@@ -557,6 +719,7 @@
       '  <p>输入老师姓名、全拼或首字母，即可查看该老师的往届课程评价与官方履历。' +
         '界面参考 <a href="https://github.com/OIerDb-ng/OIerDb" target="_blank" rel="noopener">OIerDb</a> ' +
         '的检索形态：数据与前端分离，构建期产出一份静态数据，前端纯本地检索，无后端、无追踪。</p>',
+      '  <p><a href="media/uestc-teacher-db.mp4" target="_blank" rel="noopener">观看 32 秒功能演示：同一门课，到底选谁？</a></p>',
       '  <h3>数据概览</h3>',
       kv([
         ['评价来源', sources],
