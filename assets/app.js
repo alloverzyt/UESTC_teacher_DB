@@ -719,7 +719,7 @@
       '  <p>输入老师姓名、全拼或首字母，即可查看该老师的往届课程评价与官方履历。' +
         '界面参考 <a href="https://github.com/OIerDb-ng/OIerDb" target="_blank" rel="noopener">OIerDb</a> ' +
         '的检索形态：数据与前端分离，构建期产出一份静态数据，前端纯本地检索，无后端、无追踪。</p>',
-      '  <p><a href="media/uestc-teacher-db.mp4" target="_blank" rel="noopener">观看 32 秒功能演示：同一门课，到底选谁？</a></p>',
+      '  <p><a href="media/uestc-teacher-db.mp4?v=4" target="_blank" rel="noopener">观看 44 秒功能演示：选课，选谁？（1440p）</a></p>',
       '  <h3>数据概览</h3>',
       kv([
         ['评价来源', sources],

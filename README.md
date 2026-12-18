@@ -4,7 +4,7 @@
 
 **在线访问**：<https://alloverzyt.github.io/UESTC_teacher_DB/>
 
-[观看 32 秒功能演示：同一门课，到底选谁？](https://alloverzyt.github.io/UESTC_teacher_DB/media/uestc-teacher-db.mp4)
+[观看 44 秒功能演示：选课，选谁？（1440p）](https://alloverzyt.github.io/UESTC_teacher_DB/media/uestc-teacher-db.mp4?v=4)
 
 界面形态参考 [OIerDb](https://github.com/OIerDb-ng/OIerDb)：**数据与前端分离**，构建期用脚本把知识库表格与教师主页抓取结果产出静态数据，前端纯本地检索 —— 无后端、无构建、无依赖、无追踪。本项目仅借鉴其检索交互与视觉思路，**未使用其任何代码**。
 
