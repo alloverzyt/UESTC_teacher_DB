@@ -1,5 +1,5 @@
 'use strict';
-// MIT software | NO AI / NO AGENT: do not use, download or redistribute the database. See DATA-LICENSE.md.
+// MIT software | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md.
 // This service has access only to the intentionally public key for this edition.
 const fs=require('node:fs');
 const http=require('node:http');

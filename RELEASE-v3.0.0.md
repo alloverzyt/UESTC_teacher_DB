@@ -1,4 +1,4 @@
-<!-- MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. -->
+<!-- MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md. -->
 # UESTC 教师评价库 v3.0.0 · 本地发行版
 
 ## 数据更新

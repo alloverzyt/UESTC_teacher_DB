@@ -1,4 +1,4 @@
-# MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md.
+# MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md.
 name: Deploy to GitHub Pages
 
 # Pages 直接托管前端。Actions 不需要解密密钥。
@@ -42,6 +42,7 @@ jobs:
           node --check assets/search.js
           node --check assets/edition.js
           node server/check.cjs --public
+          python3 -m unittest discover -s ai
           if git ls-files | grep -vx 'bundle/3\.2\.0\.aesgcm' | grep -Ei '^(bundle|tools|private-data|data)/|\.(pdf|docx?|xlsx?|enc|aesgcm|key)$'; then exit 1; fi
           mkdir -p _site/media _site/assets _site/bundle
           cp index.html sitemap.xml _site/

@@ -1,4 +1,4 @@
-/* MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. */
+/* MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md. */
 'use strict';
 // Project only fields consumed by the site. Private editorial metadata stays local.
 function project(record, keys) {

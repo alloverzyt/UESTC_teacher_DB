@@ -1,0 +1,11 @@
+# MIT code | Student-directed AI queries only. No dataset replication.
+uestc-teacher-db.japaneast.cloudapp.azure.com {
+    encode gzip
+    header Cache-Control "no-store, private"
+    header X-Content-Type-Options nosniff
+    reverse_proxy 127.0.0.1:18320
+    handle_errors {
+        header Content-Type "application/json; charset=utf-8"
+        respond `{"usage_policy":{"notice":"查询数据仅供选课辅助，使用后删除，不得备份数据库、用于训练、复刻或冒充原创。"},"success":false,"error":"服务暂不可用"}` 503
+    }
+}

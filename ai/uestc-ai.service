@@ -1,0 +1,23 @@
+# MIT code | Student-directed AI queries only. No dataset replication.
+[Unit]
+Description=UESTC Teacher DB student assistant API
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/uestc-ai
+DynamicUser=yes
+LoadCredential=edition.key:/etc/uestc-ai/edition.key
+LoadCredential=dataset:/var/lib/uestc-ai/dataset
+ExecStart=/usr/bin/python3 -B api.py
+Restart=on-failure
+RestartSec=4
+MemoryMax=160M
+TasksMax=64
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

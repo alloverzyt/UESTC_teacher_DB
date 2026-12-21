@@ -1,4 +1,4 @@
-<!-- MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. -->
+<!-- MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md. -->
 # v3.0.1 · 历年评价与课程建议
 
 [打开教师评价库](https://alloverzyt.github.io/UESTC_teacher_DB/) · [按课程查建议](https://alloverzyt.github.io/UESTC_teacher_DB/#/notes)

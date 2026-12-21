@@ -1,4 +1,4 @@
-/* MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. */
+/* MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md. */
 /* UESTC 教师评价库：首次打开并行加载，之后只在本页内存中检索。 */
 (async function () {
   'use strict';

@@ -1,4 +1,4 @@
-# MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md.
+# MIT software only | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md.
 version: 2
 updates:
   # 站点本身没有运行时依赖，这里只跟踪 GitHub Actions 的版本更新。

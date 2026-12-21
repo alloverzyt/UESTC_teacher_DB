@@ -1,5 +1,5 @@
 'use strict';
-// MIT software | NO AI / NO AGENT: do not use, download or redistribute the database. See DATA-LICENSE.md.
+// MIT software | NO AI dataset harvesting or replication; student-directed API queries allowed. See DATA-LICENSE.md.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),vm=require('node:vm');
 const version='3.2.0';
 const root=path.resolve(__dirname,'..');
