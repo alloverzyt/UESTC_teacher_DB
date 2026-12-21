@@ -1,3 +1,4 @@
+# MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md.
 # 本地资料和整理工具不进入仓库
 /tools/
 
@@ -6,7 +7,7 @@
 /data/
 /private-data/
 *.aesgcm
-/bundle/
+!/bundle/3.2.0.aesgcm
 /tools/*.json
 *.key
 *.enc

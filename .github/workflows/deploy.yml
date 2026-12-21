@@ -1,3 +1,4 @@
+# MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md.
 name: Deploy to GitHub Pages
 
 # Pages 直接托管前端。Actions 不需要解密密钥。
@@ -38,11 +39,14 @@ jobs:
         run: |
           node --check assets/app.js
           node --check server/start.cjs
-          node --check server/search.cjs
-          if git ls-files | grep -Ei '^(bundle|tools|private-data|data)/|\.(pdf|docx?|xlsx?|enc|aesgcm|key)$'; then exit 1; fi
-          mkdir -p _site/media _site/assets
+          node --check assets/search.js
+          node --check assets/edition.js
+          node server/check.cjs --public
+          if git ls-files | grep -vx 'bundle/3\.2\.0\.aesgcm' | grep -Ei '^(bundle|tools|private-data|data)/|\.(pdf|docx?|xlsx?|enc|aesgcm|key)$'; then exit 1; fi
+          mkdir -p _site/media _site/assets _site/bundle
           cp index.html sitemap.xml _site/
-          cp assets/app.js assets/style.css assets/*.png _site/assets/
+          cp assets/*.js assets/style.css assets/*.png _site/assets/
+          cp bundle/3.2.0.aesgcm _site/bundle/
           cp media/uestc-teacher-db.mp4 _site/media/
 
       - name: Upload site artifact

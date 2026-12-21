@@ -1,6 +1,7 @@
+/* MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. */
 'use strict';
-// 只在服务端运行。索引只构建一次，每次检索独立传入筛选条件。
-module.exports = function createSearch(DATA) {
+// 每个页面只构建一次索引，后续在浏览器本地查询。
+function createSearch(DATA) {
   const TEACHERS = DATA.teachers;
   var POS = ['推荐', '讲课好', '老师人好', '给分高', '不点名', '作业少'];
   var NEG = ['避雷', '给分低', '念PPT', '作业多', '常点名', '上课水'];
@@ -163,4 +164,5 @@ module.exports = function createSearch(DATA) {
     }
     return {batch:{groups,count:batch.count,issues:batch.issues}};
   };
-};
+}
+if (typeof module !== 'undefined') module.exports = createSearch;

@@ -1,24 +1,20 @@
-/* UESTC 教师评价库 v3 — 不向浏览器下发整库。 */
+/* MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. */
+/* UESTC 教师评价库：首次打开并行加载，之后只在本页内存中检索。 */
 (async function () {
   'use strict';
   var app = document.getElementById('app');
-  const apiBase = location.hostname === 'alloverzyt.github.io'
-    ? 'https://alloverzyt-manmu.tail81340d.ts.net:8443/api/' : '/api/';
-  async function api(endpoint, body) {
-    const res = await fetch(apiBase + endpoint, {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
-      body: JSON.stringify(body || {}), credentials:'omit'});
-    if (res.status === 429) throw Error('查询过于频繁，请稍后再试。');
-    if (!res.ok) throw Error('查询服务不可用，请稍后重试。');
-    const result = await res.json();
-    if (result.error) throw Error(result.error);
-    return result;
-  }
-  let boot;
-  try { boot = await api('meta',{home:!location.hash || location.hash==='#/'}); } catch (_) {
-    app.textContent = '查询服务暂时不可用，请稍后刷新重试。';
+  let data;
+  try { data = await loadEdition(); } catch (_) {
+    app.textContent = '教师库加载失败，请使用新版浏览器并检查网络后刷新。';
     return;
   }
-  const {meta:META,facultyMeta:FMETA,reviewedCount,tagTeacherCount} = boot;
+  const {db,faculty}=data;
+  const META=db.meta, FMETA=faculty.meta;
+  const byName = new Map(db.teachers.map(t=>[t.name,t]));
+  const search = createSearch(db);
+  const tagTeacherCount = Object.create(null);
+  for (const t of db.teachers) for (const tag of t.tags) tagTeacherCount[tag]=(tagTeacherCount[tag]||0)+1;
+  const reviewedCount = db.teachers.filter(t=>t.entries.length).length;
   let revision=0, timer, visible=[];
   var POS = ['推荐', '讲课好', '老师人好', '给分高', '不点名', '作业少'];
   var NEG = ['避雷', '给分低', '念PPT', '作业多', '常点名', '上课水'];
@@ -190,7 +186,7 @@
 
       clr.className = 'clear-btn' + (state.q ? ' on' : '');
       clearTimeout(timer); revision++;
-      timer = setTimeout(paint, 140);
+      timer = setTimeout(paint, 40);
     };
     input.onkeydown = function (e) {
       if (e.key === 'Escape') { clr.click(); return; }
@@ -264,8 +260,8 @@
     const nFilters = state.tags.length + (state.category ? 1 : 0);
     document.getElementById('filters-btn').textContent = '筛选' + (nFilters ? ' · ' + nFilters : '');
     try {
-      result = boot.initial && !query && !state.onlyReviewed && !nFilters && !offset
-        ? boot.initial : await api('search',{q:query,onlyReviewed:state.onlyReviewed,tags:state.tags,category:state.category,offset});
+      result = search({q:query,onlyReviewed:state.onlyReviewed,tags:state.tags,category:state.category,offset});
+      if (result.error) throw Error(result.error);
     } catch (e) {
       if (id!==revision) return;
       document.getElementById('rstat').textContent=e.message;
@@ -506,14 +502,9 @@
       '</div>';
   }
 
-  async function renderTeacher(name) {
-    const id=++revision;
-    let t, fac;
-    try {
-      const result = await api('teacher',{name});
-      if (id!==revision) return;
-      t=result.teacher; fac=result.faculty;
-    } catch(e) { if(id===revision) app.textContent=e.message; return; }
+  function renderTeacher(name) {
+    revision++;
+    const t=byName.get(name), fac=faculty.faculty[name];
     if (!t) {
       app.innerHTML = '<a class="back" href="#/">← 返回检索</a>' +
         '<div class="message error"><b>未收录老师「' + esc(name) + '」</b><br>' +
@@ -530,7 +521,7 @@
     app.innerHTML = [
       '<a class="back" href="#/">← 返回检索</a>',
       '<div class="block-head">教师信息<span class="sub">' +
-        (fac && fac.school ? esc(fac.school) : '收录自课程评价文档') + '</span></div>',
+        (fac && fac.school ? esc(fac.school) : '') + '</span></div>',
       '<div class="segment' + (photo ? ' has-photo' : '') + '">' + photo +
         '<div class="tinfo">' + infoTable(t, fac) + '</div></div>',
 
@@ -539,7 +530,9 @@
         '<span style="margin-left:auto">' + toggleHtml('toggle-neg', '显示负面标签') + '</span></div>',
       '<div class="segment">' + reviewBody(t) + '</div>',
 
-      '<div class="block-head">教师履历<span class="sub">电子科技大学教师主页</span></div>',
+      '<div class="block-head">教师履历<a class="sub" target="_blank" rel="noopener noreferrer" href="https://faculty.uestc.edu.cn/' +
+        (fac && fac.slug ? encodeURIComponent(fac.slug) + '/' : '') + '">' +
+        (fac && fac.slug ? '查看教师个人主页 ↗' : '电子科技大学教师主页 ↗') + '</a></div>',
       '<div class="segment">' + resumeBody(fac) + '</div>',
 
       giscusSection(t.name)
@@ -589,7 +582,9 @@
     async function load(offset) {
       const id=++revision;
       try {
-        const result=await api('notes',{q:q.value.trim(),offset});
+        const term=q.value.normalize('NFKC').toLowerCase().trim();
+        const matches=db.notes.filter(n=>n.course.normalize('NFKC').toLowerCase().includes(term));
+        const result={total:matches.length,items:matches.slice(offset,offset+10)};
         if(id!==revision) return;
         if(!offset) list.innerHTML='';
         stat.textContent='共 '+result.total+' 条课程建议';
@@ -621,7 +616,7 @@
         ['评价条数', META.entryCount + ' 条'],
         ['课程建议', '<a href="#/notes">'+META.noteCount+' 条 · '+META.noteCourses+' 门课程</a>'],
         ['课程分类', CATEGORIES.map(esc).join('、')],
-        ['教师履历', (FMETA.count || 0) + ' 位老师']
+        ['教师履历', (FMETA.count || 0) + ' 位老师 · <a href="https://faculty.uestc.edu.cn/" target="_blank" rel="noopener noreferrer">电子科技大学教师主页 ↗</a>']
       ]),
       '  <h3>免责声明</h3>',
       '  <p>' + esc(META.disclaimer) + '</p>',

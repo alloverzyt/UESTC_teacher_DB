@@ -1,14 +1,14 @@
+# MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md.
 [Unit]
 Description=UESTC Teacher DB
 After=network.target
 
 [Service]
-WorkingDirectory=%h/uestc-v3/releases/3.1.1
+WorkingDirectory=%h/uestc-v3/releases/3.2.0
 Environment=PAGES_URL=https://alloverzyt.github.io/UESTC_teacher_DB/
-Environment=API_ONLY=1
 Environment=PORT=18263
-Environment=PUBLIC_ORIGIN=https://alloverzyt-manmu.tail81340d.ts.net:8443
-Environment=UESTC_DB_KEY_PATH=%h/uestc-v3/secrets/runtime.key
+Environment=EDITION_FILE=%h/uestc-v3/secrets/public-3.2.0.bin
+InaccessiblePaths=%h/uestc-v3/secrets/runtime.key %h/uestc-v3/releases/3.1.1/private-data
 ExecStart=/usr/local/bin/node server/start.cjs
 Restart=on-failure
 UMask=0077

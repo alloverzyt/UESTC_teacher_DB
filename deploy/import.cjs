@@ -1,13 +1,20 @@
 'use strict';
-// 通过 SSH 标准输入传输运行数据，在目标主机用独立密钥封装，不落盘明文。
-const fs = require('node:fs');
-const assert = require('node:assert/strict');
-const {readKey, encrypt, decrypt, repoVault}=require('../server/vault.cjs');
-const data=require('../server/public-data.cjs')(JSON.parse(fs.readFileSync(0,'utf8')));
-assert.equal(data.db.meta.version,'3.1.1');
-assert.equal(data.db.teachers.length,data.db.meta.teacherCount);
-const key=readKey(), sealed=encrypt(data,key,'db');
-assert.deepEqual(decrypt(sealed,key,'db'),data);
-fs.mkdirSync(repoVault,{recursive:true,mode:0o700});
-fs.writeFileSync(repoVault+'/db.tmp',sealed,{flag:'wx',mode:0o600});
-fs.renameSync(repoVault+'/db.tmp',repoVault+'/db.aesgcm');
+// MIT software | NO AI / NO AGENT: do not use, download or redistribute the database. See DATA-LICENSE.md.
+const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto'), zlib=require('node:zlib');
+const {load,privateDir}=require('../server/vault.cjs');
+const data=require('../server/public-data.cjs')(load('db'));
+const version=data.db.meta.version;
+const notice='// MIT applies to code only. NO AI / NO AGENT: no database use, training, downloading or redistribution. See DATA-LICENSE.md.\n';
+const payload=JSON.stringify(data);
+if(/"(?:source|sources|courseSources|pages)":|\.(?:docx?|xlsx?|pdf)\b/i.test(payload)) throw Error('Editorial metadata detected');
+const header=Buffer.from('UESTC:'+version+'\n');
+const key=crypto.randomBytes(32), iv=crypto.randomBytes(12);
+const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+cipher.setAAD(header);
+const bytes=Buffer.concat([header,iv,cipher.update(zlib.gzipSync(notice+payload,{level:9})),cipher.final(),cipher.getAuthTag()]);
+const out=path.resolve(__dirname,'../bundle');
+fs.mkdirSync(out,{recursive:true});
+fs.mkdirSync(path.join(privateDir,'release'),{recursive:true});
+fs.writeFileSync(path.join(privateDir,'release','public-'+version+'.bin'),key,{flag:'wx',mode:0o600});
+fs.writeFileSync(path.join(out,version+'.aesgcm'),bytes,{flag:'wx'});
+console.log('Edition',version,bytes.length,'bytes');

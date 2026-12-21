@@ -1,3 +1,4 @@
+<!-- MIT software only | NO AI / NO AGENT: no use, download, training or redistribution of database content. See DATA-LICENSE.md. -->
 # 数据使用条款 · No AI / No Agent
 
 适用于本站整理的数据库、评价、课程建议、授课关联、数据索引、资料摘录及查询结果，不适用于 MIT 许可的软件代码。第三方内容权利归原权利人。本项目仅在有权许可的范围内规定下列条件，不限制法定例外。
