@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         with:
           # 仓库还没开启 Pages 时自动开启，省去手动去 Settings 点一遍
           enablement: true
