@@ -8,31 +8,26 @@ assert.deepEqual(decrypt(bytes,key,'test'),{ok:true});
 assert.throws(()=>decrypt(bytes,randomBytes(32),'test'));
 bytes[bytes.length-1]^=1;
 assert.throws(()=>decrypt(bytes,key,'test'));
-const data=load('db');
+const data=require('./public-data.cjs')(load('db'));
 const {teachers,courses,meta}=data.db;
 const entries=teachers.flatMap(t=>t.entries);
 assert.equal(teachers.length,meta.teacherCount);
 assert.equal(courses.length,meta.courseCount);
 assert.equal(entries.length,meta.entryCount);
 assert.equal(data.db.notes.length,meta.noteCount);
-for (const item of entries.concat(data.db.notes)) {
-  if(item.sources.includes('2026-2027选课指南.pdf')) {
-    assert(item.pages['2026-2027选课指南.pdf'].every(n=>Number.isInteger(n) && n>=3 && n<=65));
-  }
-}
-for(const s of meta.sources) {
-  const count=s.kind==='catalog' ? teachers.flatMap(t=>Object.values(t.courseSources)).filter(a=>a.includes(s.name)).length : entries.filter(e=>e.sources.includes(s.name)).length;
-  assert.equal(count,s.count);
-}
+const privateFields=/"(?:source|sources|courseSources|pages)":/;
+assert(!privateFields.test(JSON.stringify(data)));
 const server=service(data);
 server.listen(0,'127.0.0.1',async()=>{
   const origin='http://127.0.0.1:'+server.address().port;
   const post=async(name,body={})=>{
     const r=await fetch(origin+'/api/'+name,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
-    assert.equal(r.status,200); return r.json();
+    assert.equal(r.status,200);
+    const text=await r.text(); assert(!privateFields.test(text)); return JSON.parse(text);
   };
   try {
-    const m=await post('meta'); assert.equal(m.meta.version,'3.1.0');
+    const m=await post('meta'); assert.equal(m.meta.version,'3.1.1');
+    assert.deepEqual((await post('meta',{home:true})).initial,await post('search'));
     assert((await post('search',{q:'微积分2：高中喜、李红'})).batch.groups[0][1].rows.some(r=>r.entries.length));
     const notes=await post('notes'); assert.equal(notes.total,m.meta.noteCount); assert(notes.items.length<=10);
     const first=await post('search'); assert.equal(first.items.length,40);

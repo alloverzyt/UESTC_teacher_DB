@@ -1,14 +1,12 @@
-# —— 抓取缓存（中间产物，体积大，不入库）——
-# tools/fetch_faculty.py 的网络缓存：名册、学院表、姓名匹配表、每位老师的原始主页 JSON。
-# 想重新生成 data/faculty.js，先跑 `python tools/fetch_faculty.py all` 重新抓取。
-tools/_cache/
+# 本地资料和整理工具不进入仓库
+/tools/
 
 # 旧版离线预览目录，不重复发布
 /local-only/
 /data/
 /private-data/
 *.aesgcm
-!/bundle/runtime.aesgcm
+/bundle/
 /tools/*.json
 *.key
 *.enc

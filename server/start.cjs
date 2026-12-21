@@ -9,13 +9,15 @@ const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charse
 const assets = new Set(['/index.html','/assets/style.css','/assets/app.js','/assets/logo.png',
   '/assets/favicon-32.png','/assets/favicon-64.png','/media/uestc-teacher-db.mp4','/robots.txt','/DATA-LICENSE.md']);
 
-function service({db,faculty}) {
+function service(data) {
+  const {db,faculty}=require('./public-data.cjs')(data);
   const search = createSearch(db);
   const byName = new Map(db.teachers.map(t=>[t.name,t]));
   const tagTeacherCount = Object.create(null);
   for (const t of db.teachers) for (const tag of t.tags) tagTeacherCount[tag]=(tagTeacherCount[tag]||0)+1;
   const boot = {meta:db.meta,facultyMeta:faculty.meta,tagTeacherCount,
     reviewedCount:db.teachers.filter(t=>t.entries.length).length};
+  const homepage = {...boot, initial:search({q:'',tags:[],offset:0})};
   const publicOrigin = process.env.PUBLIC_ORIGIN;
   const site = process.env.PAGES_URL && new URL(process.env.PAGES_URL);
   return http.createServer(async (req,res)=>{
@@ -51,14 +53,14 @@ function service({db,faculty}) {
       return fs.createReadStream(path.join(__dirname,'..',url)).on('error',()=>res.destroy()).pipe(res);
     }
     if (req.method!=='POST' || !['/api/meta','/api/teacher','/api/search','/api/notes'].includes(url)) return send(404);
-    if (req.headers['content-type']!=='application/json' ||
+    if (!['application/json','text/plain'].includes((req.headers['content-type']||'').split(';')[0]) ||
         (req.headers.origin!==origin && (!site || req.headers.origin!==site.origin))) return send(403);
     try {
       let raw='';
       req.setEncoding('utf8');
       for await (const chunk of req) { raw+=chunk; if(raw.length>4096) return send(413); }
       const body=JSON.parse(raw);
-      if (url==='/api/meta') return send(200,boot);
+      if (url==='/api/meta') return send(200,body.home ? homepage : boot);
       if (url==='/api/teacher') {
         const teacher=byName.get(body.name);
         if (!teacher) return send(200,{teacher:null});

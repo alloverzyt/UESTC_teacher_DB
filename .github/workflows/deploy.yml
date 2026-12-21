@@ -39,7 +39,7 @@ jobs:
           node --check assets/app.js
           node --check server/start.cjs
           node --check server/search.cjs
-          node -e "const b=require('fs').readFileSync('bundle/runtime.aesgcm');if(b.subarray(0,7).toString()!=='UESTC3\\0'||b.length<35)process.exit(1)"
+          if git ls-files | grep -Ei '^(bundle|tools|private-data|data)/|\.(pdf|docx?|xlsx?|enc|aesgcm|key)$'; then exit 1; fi
           mkdir -p _site/media _site/assets
           cp index.html sitemap.xml _site/
           cp assets/app.js assets/style.css assets/*.png _site/assets/

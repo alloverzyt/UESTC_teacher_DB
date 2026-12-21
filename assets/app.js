@@ -5,8 +5,8 @@
   const apiBase = location.hostname === 'alloverzyt.github.io'
     ? 'https://alloverzyt-manmu.tail81340d.ts.net:8443/api/' : '/api/';
   async function api(endpoint, body) {
-    const res = await fetch(apiBase + endpoint, {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(body || {}), cache:'no-store'});
+    const res = await fetch(apiBase + endpoint, {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body: JSON.stringify(body || {}), credentials:'omit'});
     if (res.status === 429) throw Error('查询过于频繁，请稍后再试。');
     if (!res.ok) throw Error('查询服务不可用，请稍后重试。');
     const result = await res.json();
@@ -14,7 +14,7 @@
     return result;
   }
   let boot;
-  try { boot = await api('meta'); } catch (_) {
+  try { boot = await api('meta',{home:!location.hash || location.hash==='#/'}); } catch (_) {
     app.textContent = '查询服务暂时不可用，请稍后刷新重试。';
     return;
   }
@@ -35,12 +35,6 @@
     if (POS.indexOf(tag) >= 0) return 'pos';
     if (NEG.indexOf(tag) >= 0) return 'neg';
     return 'neu';
-  }
-  function sourceLabel(entry) {
-    return esc(entry.sources.map(function (s) {
-      const pages=entry.pages && entry.pages[s];
-      return pages ? s+'（第 '+pages.join('、')+' 页）' : s;
-    }).join('、'));
   }
   function isNeg(tag) { return polarity(tag) === 'neg'; }
 
@@ -106,7 +100,7 @@
       '<div class="labels">' + labelsHtml(row.labels, null, 4) + '</div>' +
       '<div class="level' + (row.level >= 2 ? ' high' : '') + '">' + level + '</div>' +
       (count ? '<details><summary>查看 ' + count + ' 条本课评价</summary>' + row.entries.map(function (e) {
-        return '<p>' + esc(e.text) + '<small>' + esc(e.course) + ' · ' + sourceLabel(e) + '</small></p>';
+        return '<p>' + esc(e.text) + '<small>' + esc(e.course) + '</small></p>';
       }).join('') + '</details>' : '') + '</div>';
   }
 
@@ -270,7 +264,8 @@
     const nFilters = state.tags.length + (state.category ? 1 : 0);
     document.getElementById('filters-btn').textContent = '筛选' + (nFilters ? ' · ' + nFilters : '');
     try {
-      result = await api('search',{q:query,onlyReviewed:state.onlyReviewed,tags:state.tags,category:state.category,offset});
+      result = boot.initial && !query && !state.onlyReviewed && !nFilters && !offset
+        ? boot.initial : await api('search',{q:query,onlyReviewed:state.onlyReviewed,tags:state.tags,category:state.category,offset});
     } catch (e) {
       if (id!==revision) return;
       document.getElementById('rstat').textContent=e.message;
@@ -344,9 +339,7 @@
       if (fac.gender) rows.push(['性别', esc(fac.gender)]);
     }
     rows.push(['评价收录', t.stats.count + ' 条评价 · ' + t.courses.length + ' 门课程']);
-    rows.push(['授课记录', '<details><summary>查看课程与资料来源</summary>' + t.courses.map(function (c) {
-      return '<p>' + esc(c) + '<br><small>' + esc(t.courseSources[c].join('、')) + '</small></p>';
-    }).join('') + '</details>']);
+    rows.push(['授课记录', '<details><summary>查看课程</summary>' + esc(t.courses.join('、')) + '</details>']);
     var lbls = labelsHtml(t.tags, t.tagCounts, 0);
     rows.push(['高频标签', lbls ? '<div class="labels">' + lbls + '</div>'
       : '<span style="color:var(--fg-weak)">暂无</span>']);
@@ -378,7 +371,6 @@
           var lbls = labelsHtml(e.tags || [], null, 0);
           return '<div class="quote"><p>' + esc(e.text) + '</p>' +
             (lbls ? '<div class="labels">' + lbls + '</div>' : '') +
-            (e.sources && e.sources.length ? '<small class="source">来源：' + sourceLabel(e) + '</small>' : '') +
             '<button class="copy" data-copy="' + esc(e.text) + '">复制</button></div>';
         }).join('') +
       '</div>';
@@ -440,8 +432,6 @@
     if (!out.join('')) {
       out.push('<div class="message">这位老师的主页未公开可提取的履历内容。</div>');
     }
-    out.push('<p class="hint">资料来自 <a href="' + esc(FMETA.source || 'https://faculty.uestc.edu.cn/') +
-      '" target="_blank" rel="noopener">电子科技大学教师主页</a>，联系方式等隐私字段已剔除。</p>');
     return out.join('');
   }
 
@@ -604,7 +594,7 @@
         if(!offset) list.innerHTML='';
         stat.textContent='共 '+result.total+' 条课程建议';
         list.insertAdjacentHTML('beforeend',result.items.map(n=>'<div class="segment plain"><b>'+esc(n.course)+'</b>' +
-          '<p>'+esc(n.text)+'</p><small>来源：'+sourceLabel(n)+'</small></div>').join(''));
+          '<p>'+esc(n.text)+'</p></div>').join(''));
         const next=offset+result.items.length;
         more.innerHTML=next<result.total?'<button class="more">显示更多</button>':'';
         if(more.firstChild) more.firstChild.onclick=()=>load(next);
@@ -616,28 +606,22 @@
 
   /* ---------------- 关于页 ---------------- */
   function renderAbout() {
-    var sources = META.sources && META.sources.length ? META.sources.map(function (s) {
-      return esc(s.name) + '（' + esc(s.count) + (s.kind === 'catalog' ? ' 条授课记录）' : ' 条评价）');
-    }).join('<br>') : esc(META.source);
     app.innerHTML = [
       '<a class="back" href="#/">← 返回检索</a>',
       '<div class="block-head">关于本站</div>',
       '<div class="segment about">',
       '  <p>输入老师姓名、全拼或首字母，即可查看该老师的往届课程评价与官方履历。' +
         '也可以一次粘贴多位老师的姓名，按课程对比评价。</p>',
-      '  <p><a href="media/uestc-teacher-db.mp4?v=4" target="_blank" rel="noopener">观看 44 秒功能演示：选课，选谁？（1440p）</a></p>',
+      '  <p><a href="media/uestc-teacher-db.mp4?v=5" target="_blank" rel="noopener">观看 44 秒功能演示：选课，选谁？（1440p）</a></p>',
       '  <h3>数据概览 · v' + esc(META.version) + '</h3>',
       kv([
-        ['评价来源', sources],
         ['生成时间', esc(META.generated)],
         ['收录老师', META.teacherCount + ' 位（其中有评价原文 ' + reviewedCount + ' 位）'],
         ['收录课程', META.courseCount + ' 门'],
         ['评价条数', META.entryCount + ' 条'],
         ['课程建议', '<a href="#/notes">'+META.noteCount+' 条 · '+META.noteCourses+' 门课程</a>'],
         ['课程分类', CATEGORIES.map(esc).join('、')],
-        ['官方履历', (FMETA.count || 0) + ' 位老师的教师主页信息' +
-          (FMETA.source ? '，来自 <a href="' + esc(FMETA.source) + '" target="_blank" rel="noopener">' +
-            esc(FMETA.source) + '</a>' : '')]
+        ['教师履历', (FMETA.count || 0) + ' 位老师']
       ]),
       '  <h3>免责声明</h3>',
       '  <p>' + esc(META.disclaimer) + '</p>',
@@ -649,10 +633,6 @@
       '    <li>线上留言通过 GitHub Discussions 公开发表，需登录。公开评论不计入上方「评价数」统计。</li>',
       '    <li><strong>仅供参考</strong>：请结合课程大纲、个人规划综合判断，请勿据此对老师作出人身攻击。</li>',
       '  </ul>',
-      '  <h3>数据来源与更新</h3>',
-      '  <p>评价来自同学分享的选课交流表和往届选课指南、建议。同一条评价可能出现在多份资料中，合并后保留各个来源，' +
-        '因此各来源条数之和可能高于评价总数。教师履历来自学校教师主页，仅保留职称、学位、简介、获奖等公开信息，' +
-        '联系方式等隐私字段已在构建期剔除。</p>',
       '  <p class="meta-line">站点名称：UESTC_teacher_DB</p>',
       '</div>'
     ].join('\n');
