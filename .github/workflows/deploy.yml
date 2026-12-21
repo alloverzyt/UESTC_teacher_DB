@@ -43,7 +43,7 @@ jobs:
           cp media/uestc-teacher-db.mp4 _site/media/
 
       - name: Upload site artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
