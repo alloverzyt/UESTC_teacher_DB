@@ -3,7 +3,9 @@ Description=UESTC Teacher DB
 After=network.target
 
 [Service]
-WorkingDirectory=%h/uestc-v3/releases/3.0.1
+WorkingDirectory=%h/uestc-v3/releases/3.1.0
+Environment=PAGES_URL=https://alloverzyt.github.io/UESTC_teacher_DB/
+Environment=API_ONLY=1
 Environment=PORT=18263
 Environment=PUBLIC_ORIGIN=https://alloverzyt-manmu.tail81340d.ts.net:8443
 Environment=UESTC_DB_KEY_PATH=%h/uestc-v3/secrets/runtime.key

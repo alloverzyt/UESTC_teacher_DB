@@ -4,6 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {privateDir,repoVault,createKey,readKey,encrypt,decrypt,load} = require('../server/vault.cjs');
 const files = ['guide2021.json','guide2024.json','advice.json','fresh.json','catalog.json','sheet.json','word.json','faculty.js','base.xlsx','extra-guide.json','extra-sheet.json','course-notes.json'];
+files.push('26a.json','26b.json','26c.json','26d.json');
 const file = name => path.join(privateDir,name);
 const read = name => fs.readFileSync(file(name),'utf8');
 const parse = name => JSON.parse(read(name).split(/^[^=]+?=\s*/)[1].trim().replace(/;$/, ''));
@@ -23,7 +24,7 @@ if (process.argv[2] === '--init') {
 } else {
   const key = readKey();
   const db = parse('teachers-v3.js'), faculty = parse('faculty.js');
-  assert.equal(db.meta.version,'3.0.1');
+  assert.equal(db.meta.version,'3.1.0');
   assert.equal(db.teachers.length,db.meta.teacherCount);
   assert.equal(db.teachers.reduce((n,t)=>n+t.entries.length,0),db.meta.entryCount);
   assert.equal(Object.keys(faculty.faculty).length,faculty.meta.count);

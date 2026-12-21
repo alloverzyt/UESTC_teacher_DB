@@ -17,8 +17,7 @@ function service({db,faculty}) {
   const boot = {meta:db.meta,facultyMeta:faculty.meta,tagTeacherCount,
     reviewedCount:db.teachers.filter(t=>t.entries.length).length};
   const publicOrigin = process.env.PUBLIC_ORIGIN;
-  const clients = new Map();
-  const bot = /claude|anthropic|gptbot|chatgpt|oai-searchbot|perplexity|bytespider|ccbot|amazonbot|google-extended|deepseek|cohere|meta-external|ai2bot|diffbot|youbot/i;
+  const site = process.env.PAGES_URL && new URL(process.env.PAGES_URL);
   return http.createServer(async (req,res)=>{
     const host = '127.0.0.1:'+req.socket.localPort;
     const send = (status,data={})=>{
@@ -29,26 +28,31 @@ function service({db,faculty}) {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('X-Frame-Options','DENY');
-    res.setHeader('X-Robots-Tag','noai, noimageai, noarchive, nosnippet');
     const origin = req.headers.host === host ? 'http://'+host : publicOrigin;
-    if (!origin || new URL(origin).host !== req.headers.host || (req.headers.origin && req.headers.origin !== origin)) return send(403);
+    if (!origin || new URL(origin).host !== req.headers.host) return send(403);
     let url = req.url.split('?')[0];
     if (url === '/') url='/index.html';
-    if (url!=='/robots.txt' && url!=='/DATA-LICENSE.md' && bot.test(req.headers['user-agent']||'')) return send(403);
+    if (site && url.startsWith('/api/')) {
+      res.setHeader('Access-Control-Allow-Origin',site.origin);
+      res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers','Content-Type');
+      res.setHeader('Access-Control-Max-Age','86400');
+      if (req.method==='OPTIONS') { res.writeHead(204); return res.end(); }
+    }
     if (req.method==='GET' && assets.has(url)) {
+      if (site && process.env.API_ONLY === '1') {
+        // Avoid reusing the previous cached Pages redirect during migration.
+        const target = new URL(url==='/index.html' ? './' : url.slice(1),site);
+        target.searchParams.set('v',db.meta.version);
+        res.writeHead(302,{Location:target.href});
+        return res.end();
+      }
       res.setHeader('Content-Type',types[path.extname(url)]);
       return fs.createReadStream(path.join(__dirname,'..',url)).on('error',()=>res.destroy()).pipe(res);
     }
     if (req.method!=='POST' || !['/api/meta','/api/teacher','/api/search','/api/notes'].includes(url)) return send(404);
-    if (req.headers['content-type']!=='application/json' || req.headers.origin!==origin) return send(403);
-    // Only the local HTTPS gateway may append the last forwarding address.
-    const client = publicOrigin ? (req.headers['x-forwarded-for']||'').split(',').at(-1).trim() : 'local';
-    const now=Date.now();
-    if(clients.size>5000) for(const [id,b] of clients) if(b.reset<=now) clients.delete(id);
-    if(clients.size>10000 && !clients.has(client)) return send(429);
-    if(!clients.has(client)||clients.get(client).reset<=now) clients.set(client,{reset:now+60000,left:150});
-    const budget=clients.get(client);
-    if (--budget.left<0) return send(429);
+    if (req.headers['content-type']!=='application/json' ||
+        (req.headers.origin!==origin && (!site || req.headers.origin!==site.origin))) return send(403);
     try {
       let raw='';
       req.setEncoding('utf8');
@@ -58,7 +62,6 @@ function service({db,faculty}) {
       if (url==='/api/teacher') {
         const teacher=byName.get(body.name);
         if (!teacher) return send(200,{teacher:null});
-        if ((budget.left-=3)<0) return send(429);
         return send(200,{teacher,faculty:faculty.faculty[teacher.name] || null});
       }
       const {q='',tags=[],category='',offset=0,onlyReviewed=false}=body;
@@ -66,13 +69,11 @@ function service({db,faculty}) {
          !tags.every(tag=>typeof tag==='string') || typeof category!=='string' || typeof onlyReviewed!=='boolean' ||
          !Number.isSafeInteger(offset) || offset<0) return send(200,{error:'请检查查询内容，长名单请分批输入。'});
       if (url==='/api/notes') {
-        if ((budget.left-=4)<0) return send(429);
         const term=q.normalize('NFKC').toLowerCase().trim();
         const notes=db.notes.filter(n=>n.course.normalize('NFKC').toLowerCase().includes(term));
         return send(200,{total:notes.length,items:notes.slice(offset,offset+10)});
       }
       const result=search({q,tags,category,offset,onlyReviewed});
-      if (result.batch && (budget.left-=3*result.batch.count)<0) return send(429);
       return send(200,result);
     } catch { return send(400); }
   });

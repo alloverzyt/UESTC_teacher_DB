@@ -185,7 +185,7 @@ def main():
         "entries_raw": 0, "entries_dup": 0, "entries_junk": 0,
     }
 
-    def add(name, course, category, texts, source):
+    def add(name, course, category, texts, source, page=None):
         ckey = norm_key(course)
         cinfo = course_map.setdefault(ckey, {'name': course, 'category': category, 'teachers': set()})
         if cinfo['category'] == '未分类课程':
@@ -218,6 +218,10 @@ def main():
             if source not in sources:
                 sources.append(source)
                 counts[source] += 1
+            if page:
+                pages = seen_entry[key].setdefault('pages', {}).setdefault(source, [])
+                if page not in pages:
+                    pages.append(page)
 
     unassigned = []
     for sheet in wb.sheetnames:
@@ -304,11 +308,24 @@ def main():
             else:
                 counts.setdefault(source, 0)
             add(name, course, category, [text] if text else [], source)
+    guide26 = '2026-2027选课指南.pdf'
+    counts[guide26] = 0
+    guide_notes = []
+    for section in 'abcd':
+        rows = json.loads((PRIVATE / f'26{section}.json').read_text(encoding='utf-8-sig'))
+        for i, (name, course, category, text, page) in enumerate(rows, 1):
+            name, course, category, text = map(clean_text, (name, course, category, text))
+            if not (isinstance(page, int) and 3 <= page <= 65 and course and category and text) or re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
+                raise ValueError(f'请复核 26{section} 第 {i} 项')
+            if name:
+                add(name, course, category, [text], guide26, page)
+            else:
+                guide_notes.append([course, category, text, guide26, page])
     # 不将无具体授课人的课程建议计入任何教师的推荐等级。
     notes = {}
     note_rows = json.loads((PRIVATE / 'course-notes.json').read_text(encoding='utf-8-sig'))
-    for row in note_rows + unassigned:
-        course, category, text, source = map(clean_text, row)
+    for row in guide_notes + note_rows + unassigned:
+        course, category, text, source = map(clean_text, row[:4])
         if not all((course, category, text, source)) or re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
             raise ValueError('请复核课程建议')
         ck = norm_key(course)
@@ -317,6 +334,10 @@ def main():
         note = notes.setdefault(key, {'course':info['name'],'category':category,'text':text,'sources':[]})
         if source not in note['sources']:
             note['sources'].append(source)
+        if len(row) == 5:
+            pages = note.setdefault('pages', {}).setdefault(source, [])
+            if row[4] not in pages:
+                pages.append(row[4])
     catalogs = {s: sum(s in values for values in links.values())
                 for s in catalog_sources if s not in counts}
 
@@ -345,7 +366,7 @@ def main():
 
         py, ini = pinyin_of(name)
         cnames = [course_map[k]["name"] for k in info["courses"]]
-        entries.sort(key=lambda e: (e["category"], norm_key(e["course"])))
+        entries.sort(key=lambda e: (guide26 not in e['sources'], e["category"], norm_key(e["course"])))
         out_teachers.append({
             "name": name,
             "py": py,
@@ -383,7 +404,7 @@ def main():
             "source": '、'.join(dict.fromkeys([*counts,*sorted(catalog_sources)])),
             "sources": [{'name': s, 'count': n} for s, n in counts.items()] +
                        [{'name': s, 'count': n, 'kind': 'catalog'} for s,n in sorted(catalogs.items())],
-            "version": "3.0.1",
+            "version": "3.1.0",
             "noteCount": len(notes),
             "noteCourses": len({k[0] for k in notes}),
             "newAssignments": len(set(links) - original),

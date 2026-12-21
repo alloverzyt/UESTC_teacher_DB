@@ -8,6 +8,7 @@ tools/_cache/
 /data/
 /private-data/
 *.aesgcm
+!/bundle/runtime.aesgcm
 /tools/*.json
 *.key
 *.enc

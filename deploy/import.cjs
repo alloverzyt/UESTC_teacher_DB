@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const {readKey, encrypt, decrypt, repoVault}=require('../server/vault.cjs');
 const data=JSON.parse(fs.readFileSync(0,'utf8'));
-assert.equal(data.db.meta.version,'3.0.1');
+assert.equal(data.db.meta.version,'3.1.0');
 assert.equal(data.db.teachers.length,data.db.meta.teacherCount);
 const key=readKey(), sealed=encrypt(data,key,'db');
 assert.deepEqual(decrypt(sealed,key,'db'),data);

@@ -1,6 +1,6 @@
 name: Deploy to GitHub Pages
 
-# 只发布跳转入口、条款和演示视频，不接触任何数据库或密钥。
+# Pages 直接托管前端。Actions 不需要解密密钥。
 
 on:
   push:
@@ -38,8 +38,11 @@ jobs:
         run: |
           node --check assets/app.js
           node --check server/start.cjs
-          mkdir -p _site/media
-          cp pages/index.html robots.txt DATA-LICENSE.md _site/
+          node --check server/search.cjs
+          node -e "const b=require('fs').readFileSync('bundle/runtime.aesgcm');if(b.subarray(0,7).toString()!=='UESTC3\\0'||b.length<35)process.exit(1)"
+          mkdir -p _site/media _site/assets
+          cp index.html sitemap.xml _site/
+          cp assets/app.js assets/style.css assets/*.png _site/assets/
           cp media/uestc-teacher-db.mp4 _site/media/
 
       - name: Upload site artifact
