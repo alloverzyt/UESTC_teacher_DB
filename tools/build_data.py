@@ -3,13 +3,13 @@
 UESTC_teacher_DB 数据生成器
 
 输入: study-kb/data_raw/05_选课新生/选课指南_课程评价.xlsx
-输出: data/teachers.js   (window.UESTC_DB = {...})
-      data/build_report.txt
+输出: 仓库外私有构建目录。完成后运行 node tools/seal.cjs。
 
 用法: python tools/build_data.py
 """
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -21,6 +21,7 @@ import openpyxl
 from pypinyin import Style, lazy_pinyin
 
 ROOT = Path(__file__).resolve().parents[1]
+PRIVATE = Path(os.environ.get('UESTC_DB_PRIVATE_DIR', ROOT.parent / 'uestc-private-v3'))
 SRC = ROOT.parent / 'study-kb/data_raw/05_选课新生/选课指南_课程评价.xlsx'
 GUIDES = {
     'guide2024.json': '2024选课指南（来自学长学姐们的老师评价）.docx',
@@ -126,6 +127,14 @@ def match_tags(text):
     """在一段文本上匹配标签，带否定前缀保护。"""
     low = text.lower()
     hits = set()
+    # 独立问卷栏也属于有效反馈，保留原文，不把每个字段拆成一票。
+    for field, tag in [(r'点名否：(?:不|否|从不)(?:；|$)', '不点名'),
+                       (r'点名否：偶尔', '偶尔点名'), (r'点名否：(?:经常|每次)', '常点名'),
+                       (r'给分情况：(?:挺|很|较|比较)?高', '给分高'),
+                       (r'给分情况：一般', '给分一般'), (r'给分情况：(?:挺|很|较|比较)?低', '给分低'),
+                       (r'^(?:强推|首选|力荐|推荐|好评)[！!。]*$', '推荐')]:
+        if re.search(field, text):
+            hits.add(tag)
     for tag, _polarity, kws in TAG_RULES:
         for kw in kws:
             k = kw.lower()
@@ -155,10 +164,11 @@ def match_tags(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--xlsx', type=Path, default=SRC)
+    parser.add_argument('--xlsx', type=Path, default=PRIVATE / 'base.xlsx' if (PRIVATE / 'base.xlsx').exists() else SRC)
     args = parser.parse_args()
-    out_js = ROOT / 'data/teachers.js'
-    out_report = ROOT / 'data/build_report.txt'
+    xlsx_source = '选课指南_课程评价.xlsx' if args.xlsx.name == 'base.xlsx' else args.xlsx.name
+    out_js = PRIVATE / 'teachers-v3.js'
+    out_report = PRIVATE / 'build_report.txt'
 
     wb = openpyxl.load_workbook(args.xlsx, read_only=True, data_only=True)
 
@@ -166,7 +176,9 @@ def main():
     teachers = OrderedDict()
     course_map = OrderedDict()   # key -> {name, category, teachers:set}
     seen_entry = {}              # (teacher, course_key, text_key) -> entry
-    counts = {s: 0 for s in [args.xlsx.name, *GUIDES.values()]}
+    counts = {s: 0 for s in [xlsx_source, *GUIDES.values()]}
+    catalog_sources = set()
+    links = {}
 
     stat = {
         "rows_total": 0, "rows_no_teacher": 0, "rows_no_course": 0,
@@ -182,7 +194,17 @@ def main():
         teacher = teachers.setdefault(name, {'courses': [], 'entries': []})
         if ckey not in teacher['courses']:
             teacher['courses'].append(ckey)
+        links.setdefault((name, ckey), set()).add(source)
         for text in texts:
+            text = clean_text(text)
+            if text and re.search(r'\S+@\S+\.\w+', text):
+                raise ValueError(f'{source}: 检测到邮箱，请复核 {name}/{course}')
+            if text and re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', text):
+                # 只移除含联系方式的短句，不发布可识别的联系方式。
+                parts = re.split(r'(?<=[。！？!?；;])', text)
+                text = ''.join(p for p in parts if not re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', p)).strip()
+                if not text:
+                    continue
             normalized = norm_key(text)
             # 同一段在不同指南中常有逗号、句号或换行差异；保留数字小数点和正负号。
             key = (name, ckey, re.sub(r'[,。;、!]', '', normalized) or normalized)
@@ -197,6 +219,7 @@ def main():
                 sources.append(source)
                 counts[source] += 1
 
+    unassigned = []
     for sheet in wb.sheetnames:
         if sheet in SKIP_SHEETS:
             continue
@@ -247,16 +270,55 @@ def main():
                 texts.append(t)
 
             for name in names:
-                add(name, course_raw, sheet, texts, args.xlsx.name)
+                add(name, course_raw, sheet, [], xlsx_source)
+            for text in texts:
+                targets = names if len(names) == 1 else [n for n in names if n in text]
+                if not targets and len(names) > 1:
+                    targets = [n for n in names if text.startswith(n[0]+'老师') and
+                               sum(other.startswith(n[0]) for other in names) == 1]
+                if not targets:
+                    unassigned.append([course_raw,sheet,text,xlsx_source])
+                for name in targets:
+                    add(name, course_raw, sheet, [text], xlsx_source)
 
     wb.close()
     for filename, source in GUIDES.items():
-        rows = json.loads((ROOT / 'tools' / filename).read_text(encoding='utf-8-sig'))
+        rows = json.loads((PRIVATE / filename).read_text(encoding='utf-8-sig'))
         for i, row in enumerate(rows, 1):
             name, course, category, text = map(clean_text, row)
             if any(is_junk(v) for v in (name, course, category, text)) or re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
                 raise ValueError(f'{filename} 第 {i} 条请复核')
             add(name, course, category, [text], source)
+
+    original = set(links)
+    for file in ('sheet.json', 'catalog.json', 'word.json', 'extra-sheet.json', 'extra-guide.json'):
+        rows = json.loads((PRIVATE / file).read_text(encoding='utf-8-sig'))
+        for i, row in enumerate(rows, 1):
+            name, course, category, text, source = map(clean_text, row)
+            if any(is_junk(v) for v in (name, course, category, source)) or (text and is_junk(text)):
+                raise ValueError(f'{file}: {i} 字段异常')
+            if re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
+                raise ValueError(f'{file}: {i} 含联系方式')
+            if not text:
+                catalog_sources.add(source)
+            else:
+                counts.setdefault(source, 0)
+            add(name, course, category, [text] if text else [], source)
+    # 不将无具体授课人的课程建议计入任何教师的推荐等级。
+    notes = {}
+    note_rows = json.loads((PRIVATE / 'course-notes.json').read_text(encoding='utf-8-sig'))
+    for row in note_rows + unassigned:
+        course, category, text, source = map(clean_text, row)
+        if not all((course, category, text, source)) or re.search(r'1[3-9]\d{9}|\S+@\S+\.\w+', text):
+            raise ValueError('请复核课程建议')
+        ck = norm_key(course)
+        key = (ck, re.sub(r'[,。;、!]', '', norm_key(text)) or norm_key(text))
+        info = course_map.setdefault(ck, {'name':course,'category':category,'teachers':set()})
+        note = notes.setdefault(key, {'course':info['name'],'category':category,'text':text,'sources':[]})
+        if source not in note['sources']:
+            note['sources'].append(source)
+    catalogs = {s: sum(s in values for values in links.values())
+                for s in catalog_sources if s not in counts}
 
     # ------------------------------------------------------------ 组装输出
     out_teachers = []
@@ -289,6 +351,8 @@ def main():
             "py": py,
             "initials": ini,
             "courses": cnames,
+            "categories": sorted({course_map[k]['category'] for k in info['courses']}),
+            "courseSources": {course_map[k]['name']: sorted(links[name, k]) for k in info['courses']},
             "tags": tags,
             "tagCounts": tag_count,
             "stats": {"count": len(entries), "positive": pos, "negative": neg},
@@ -316,8 +380,13 @@ def main():
     data = {
         "meta": {
             "title": "UESTC 教师评价库",
-            "source": '、'.join(counts),
-            "sources": [{'name': s, 'count': n} for s, n in counts.items()],
+            "source": '、'.join(dict.fromkeys([*counts,*sorted(catalog_sources)])),
+            "sources": [{'name': s, 'count': n} for s, n in counts.items()] +
+                       [{'name': s, 'count': n, 'kind': 'catalog'} for s,n in sorted(catalogs.items())],
+            "version": "3.0.1",
+            "noteCount": len(notes),
+            "noteCourses": len({k[0] for k in notes}),
+            "newAssignments": len(set(links) - original),
             "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "teacherCount": len(out_teachers),
             "courseCount": len(out_courses),
@@ -327,6 +396,7 @@ def main():
         },
         "teachers": out_teachers,
         "courses": out_courses,
+        "notes": list(notes.values()),
     }
 
     out_js.parent.mkdir(parents=True, exist_ok=True)
@@ -338,6 +408,8 @@ def main():
         "=" * 46,
         '按来源统计（同一评价可有多个来源）:',
         *(f'  {s}: {n} 条' for s, n in counts.items()),
+        *(f'  {s}: {n} 条授课记录' for s, n in catalogs.items()),
+        f'新增授课记录: {len(set(links) - original)}',
         f"生成时间    : {data['meta']['generated']}",
         f"表格数据行  : {stat['rows_total']}",
         f"  丢弃(无课程): {stat['rows_no_course']}",

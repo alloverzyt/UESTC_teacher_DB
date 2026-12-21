@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="robots" content="noai,noimageai,noarchive,nosnippet">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>UESTC 教师评价库</title>
 <meta name="description" content="电子科技大学课程评价检索：输入老师姓名 / 拼音 / 首字母，查看往届同学的评价、授课信息与官方履历。">
@@ -18,7 +19,7 @@
 <meta property="og:site_name" content="UESTC 教师评价库">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="UESTC 教师评价库 - 电子科技大学课程评价检索">
-<meta property="og:description" content="输入老师姓名 / 拼音 / 首字母，查看往届同学的评价、授课信息与官方履历。纯静态、无后端、无追踪。">
+<meta property="og:description" content="输入老师姓名 / 拼音 / 首字母，按需查询往届评价、授课信息与官方履历。">
 <meta property="og:url" content="https://alloverzyt.github.io/UESTC_teacher_DB/">
 <meta property="og:image" content="https://alloverzyt.github.io/UESTC_teacher_DB/assets/logo.png">
 <meta name="twitter:card" content="summary">
@@ -50,6 +51,7 @@
     </a>
     <nav class="menu" id="menu">
       <a href="#/" id="nav-home">检索</a>
+      <a href="#/notes" id="nav-notes">课程建议</a>
       <a href="#/about" id="nav-about">关于</a>
       <a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">讨论</a>
     </nav>
@@ -66,6 +68,7 @@
 <div class="drawer-dimmer" id="dimmer"></div>
 <nav class="drawer" id="drawer">
   <a href="#/" id="dnav-home">检索</a>
+  <a href="#/notes" id="dnav-notes">课程建议</a>
   <a href="#/about" id="dnav-about">关于</a>
   <a href="https://github.com/alloverzyt/UESTC_teacher_DB/discussions" target="_blank" rel="noopener">讨论</a>
 </nav>
@@ -83,11 +86,10 @@
 <footer class="site-footer">
   <div class="container">
     <span id="footer-meta"></span>
+    <div><a href="/DATA-LICENSE.md">仅限人工选课参考 · 禁止 AI / Agent 使用、下载及传播数据库</a></div>
   </div>
 </footer>
 
-<script src="data/teachers.js"></script>
-<script src="data/faculty.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

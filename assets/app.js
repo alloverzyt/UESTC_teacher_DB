@@ -1,27 +1,36 @@
-/* UESTC_teacher_DB — 前端检索（零依赖，纯静态）
-   外观与交互对齐 OIerDb：固定顶栏 + 附接标题/分段 + very basic 表格 + 滑块开关。 */
-(function () {
+/* UESTC 教师评价库 v3 — 不向浏览器下发整库。 */
+(async function () {
   'use strict';
-
-  var DATA = window.UESTC_DB;
   var app = document.getElementById('app');
-  if (!DATA) {
-    app.innerHTML = '<div class="message error"><b>数据未加载</b><br>' +
-      '请确认 data/teachers.js 存在（先运行 tools/build_data.py）。</div>';
+  async function api(endpoint, body) {
+    const res = await fetch('/api/' + endpoint, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body || {}), cache:'no-store'});
+    if (res.status === 429) throw Error('查询过于频繁，请稍后再试。');
+    if (!res.ok) throw Error('查询服务不可用，请稍后重试。');
+    const result = await res.json();
+    if (result.error) throw Error(result.error);
+    return result;
+  }
+  let boot;
+  if (location.protocol === 'https:' && !sessionStorage.getItem('human-use-v3')) {
+    app.innerHTML = '<div class="block-head">选课资料使用说明</div><div class="segment">'+
+      '<p>仅供个人手动查询。禁止 AI、Agent 使用、下载或传播数据，禁止批量采集和建立镜像。</p>' +
+      '<p><a href="/DATA-LICENSE.md" target="_blank" rel="noopener">阅读完整数据条款</a></p>' +
+      '<button class="more" id="accept-use">我已阅读并同意，进入查询</button></div>';
+    document.getElementById('notice').hidden=true;
+    await new Promise(resolve=>{document.getElementById('accept-use').onclick=resolve;});
+    sessionStorage.setItem('human-use-v3','1');
+  }
+  try { boot = await api('meta'); } catch (_) {
+    app.textContent = '查询服务暂时不可用，请稍后刷新重试。';
     return;
   }
-
-  var META = DATA.meta;
-  var TEACHERS = DATA.teachers;
-  var FMETA = (window.UESTC_FACULTY && window.UESTC_FACULTY.meta) || {};
-  var FACULTY = (window.UESTC_FACULTY && window.UESTC_FACULTY.faculty) || {};
-
+  const {meta:META,facultyMeta:FMETA,reviewedCount,tagTeacherCount} = boot;
+  let revision=0, timer, visible=[];
   var POS = ['推荐', '讲课好', '老师人好', '给分高', '不点名', '作业少'];
   var NEG = ['避雷', '给分低', '念PPT', '作业多', '常点名', '上课水'];
 
   var CATEGORIES = META.categories || [];
-  var reviewedCount = TEACHERS.filter(function (t) { return t.stats.count > 0; }).length;
-
   /* ---------------- 工具 ---------------- */
   function esc(s) {
     return String(s == null ? '' : s)
@@ -68,13 +77,6 @@
     }).join('') + '</table>';
   }
 
-  /* ---------------- 标签统计 ---------------- */
-  var tagTeacherCount = {};
-  TEACHERS.forEach(function (t) {
-    (t.tags || []).forEach(function (g) {
-      tagTeacherCount[g] = (tagTeacherCount[g] || 0) + 1;
-    });
-  });
   var ALL_TAGS = Object.keys(tagTeacherCount).sort(function (a, b) {
     return (tagTeacherCount[b] - tagTeacherCount[a]) || a.localeCompare(b, 'zh');
   });
@@ -87,153 +89,14 @@
     tags: [],
     category: '',
     filtersOpen: false,
-    limit: 40,
     showNeg: false      /* 「显示负面标签」默认关闭 */
   };
-
-  /* ---------------- 检索 ---------------- */
-  function score(t, q) {
-    if (!q) return 0;
-    var name = t.name.toLowerCase();
-    if (name === q) return 100;
-    if (t.initials && t.initials === q) return 95;
-    if (t.py && t.py === q) return 90;
-    if (name.indexOf(q) === 0) return 80;
-    if (t.initials && t.initials.indexOf(q) === 0) return 70;
-    if (t.py && t.py.indexOf(q) === 0) return 65;
-    if (name.indexOf(q) >= 0) return 50;
-    if (/^[a-z0-9]+$/.test(q) && t.py && t.py.indexOf(q) >= 0) return 40;
-    return -1;
-  }
 
   // 输入框保留原始标点和光标位置，单人、多人、回车共用同一份查询文本。
   function queryText() {
     return state.q.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '')
       .replace(/^[\s,、;。./|]+|[\s,、;。./|]+$/g, '')
       .replace(/老师(?=[\s,、;/|]|$)/g, '');
-  }
-
-  function filtered() {
-    var q = queryText().trim().toLowerCase();
-    var list = [];
-    for (var i = 0; i < TEACHERS.length; i++) {
-      var t = TEACHERS[i];
-      if (state.onlyReviewed && t.stats.count === 0) continue;
-      if (state.tags.length) {
-        var ok = true;
-        for (var j = 0; j < state.tags.length; j++) {
-          if ((t.tags || []).indexOf(state.tags[j]) < 0) { ok = false; break; }
-        }
-        if (!ok) continue;
-      }
-      if (state.category) {
-        var has = false;
-        for (var k = 0; k < t.entries.length; k++) {
-          if (t.entries[k].category === state.category) { has = true; break; }
-        }
-        if (!has) continue;
-      }
-      var s = q ? score(t, q) : 0;
-      if (q && s < 0) continue;
-      list.push({ t: t, s: s });
-    }
-    list.sort(function (a, b) {
-      if (b.s !== a.s) return b.s - a.s;
-      if (b.t.stats.count !== a.t.stats.count) return b.t.stats.count - a.t.stats.count;
-      return a.t.initials < b.t.initials ? -1 : 1;
-    });
-    return list.map(function (x) { return x.t; });
-  }
-
-  /* 批量查询：只匹配完整姓名或唯一拼音，不把模糊搜索的首条当作本人。 */
-  var people = new Map(), courseNames = new Map(), sports = new Set();
-  function courseKey(s) {
-    return s.normalize('NFKC').toLowerCase().replace(/\s/g, '')
-      .replace(/([\u4e00-\u9fff])(iii|三)$/, '$13').replace(/([\u4e00-\u9fff])(ii|二)$/, '$12')
-      .replace(/([\u4e00-\u9fff])(i|一)$/, '$11');
-  }
-  DATA.courses.forEach(function (c) {
-    courseNames.set(courseKey(c.name), c.name);
-    // 表格体育页签混有无线通信课程，但无线电测向属于体育项目。
-    if (c.category === '体育' && !/^无线(?!电测向)/.test(c.name)) sports.add(c.name);
-  });
-  courseNames.set('体育', '体育');
-  TEACHERS.forEach(function (t) {
-    new Set([t.name.toLowerCase(), t.py, t.initials]).forEach(function (key) {
-      if (!key) return;
-      if (!people.has(key)) people.set(key, []);
-      people.get(key).push(t);
-    });
-  });
-
-  function batchQuery(raw) {
-    var lines = raw.trim().split(/[\n;；]+/), tokens = [], title = '';
-    if (people.has(raw.trim().toLowerCase())) return null;
-    lines.forEach(function (line) {
-      var pair = line.match(/^\s*([^:：]+)[:：](.*)$/);
-      if (pair) { title = pair[1].trim(); line = pair[2]; }
-      var words = line.trim().split(/[\s、,，/|]+/).filter(Boolean);
-      if (!pair && words.length && !people.has(words[0].toLowerCase()) &&
-          (courseNames.has(courseKey(words[0])) || /^(微积分|大学物理)[一二三123ⅠⅡⅢ]$/.test(words[0]))) {
-        title = words.shift();
-      }
-      words.forEach(function (word) {
-        var parts = [word];
-        // 仅当整段可拆成已知姓名时才处理没有分隔符的粘贴内容。
-        if (/^[\u4e00-\u9fff]{4,80}$/.test(word) && !people.has(word)) {
-          var paths = [[]];
-          for (var i = 0; i < word.length; i++) {
-            if (!paths[i]) continue;
-            for (var n = 2; n <= 4 && i+n <= word.length; n++) {
-              var part = word.slice(i, i+n);
-              if (people.has(part)) paths[i+n] = paths[i].concat(part);
-            }
-          }
-          if (paths[word.length]) parts = paths[word.length];
-        }
-        parts.forEach(function (part) { tokens.push({ title: title, word: part }); });
-      });
-    });
-    if (!title && tokens.length < 2) return null;
-    var matched = new Set(), issues = new Set(), groups = new Map(), auto = new Map();
-    function add(map, key, t) {
-      if (!map.has(key)) map.set(key, new Set());
-      map.get(key).add(t);
-    }
-    tokens.forEach(function (x) {
-      var key = x.word.replace(/老师$/, '').toLowerCase();
-      var hits = people.get(key) || [];
-      var t = hits.find(function (p) { return p.name.toLowerCase() === key; }) || (hits.length === 1 && hits[0]);
-      if (!t) { issues.add(x.word + (hits.length ? '（匹配多人，请用中文全名）' : '（未找到）')); return; }
-      matched.add(t);
-      if (x.title) add(groups, x.title, t);
-      else t.courses.forEach(function (c) { add(auto, sports.has(c) ? '体育' : c, t); });
-    });
-    // 优先展示可横向比较的课程；没有共同课的老师仍保留其授课记录。
-    var covered = new Set();
-    auto.forEach(function (set, c) {
-      if (set.size > 1) set.forEach(function (t) { covered.add(t); add(groups, c, t); });
-    });
-    auto.forEach(function (set, c) {
-      set.forEach(function (t) { if (!covered.has(t)) add(groups, c, t); });
-    });
-    return { groups: groups, count: matched.size, issues: Array.from(issues) };
-  }
-
-  function courseRow(t, title) {
-    var key = courseKey(title), tags = {}, positive = 0, negative = 0;
-    function matches(c) { return title === '体育' ? sports.has(c) : courseKey(c) === key; }
-    var courses = t.courses.filter(matches);
-    var entries = t.entries.filter(function (e) { return matches(e.course); });
-    entries.forEach(function (e) {
-      if (e.tags.some(isNeg)) negative++;
-      else if (e.tags.some(function (tag) { return POS.includes(tag); })) positive++;
-      e.tags.forEach(function (tag) { tags[tag] = (tags[tag] || 0) + 1; });
-    });
-    var net = positive - negative;
-    var level = !entries.length ? 0 : net >= 2 ? 3 : net === 1 ? 2 : 1;
-    var labels = Object.keys(tags).sort(function (a,b) { return tags[b] - tags[a]; });
-    return { t: t, courses: courses, entries: entries, level: level, labels: labels };
   }
 
   function compareHtml(row) {
@@ -258,18 +121,14 @@
     order.value = state.order;
     order.onchange = function () { state.order = this.value; paintBatch(batch); };
     var html = '<details class="hint"><summary>推荐等级怎么算？</summary>仅统计本组评价，每条有正面标签记 +1，有负面标签记 −1（正负并存按 −1），其他记 0。合计 ≥2 为优先推荐，1 为推荐，其余为参考有限。同级按评价数排序。标签由机器归纳，不代表教学评分。体育汇总各项目，未注明学期的评价不计入指定学期。</details>';
-    batch.groups.forEach(function (teachers, title) {
-      var rows = Array.from(teachers, function (t) { return courseRow(t, title); });
+    batch.groups.forEach(function (group, title) {
+      var rows = group.rows; var related = group.related;
       rows.sort(function (a,b) {
         var diff = b.entries.length - a.entries.length;
         return state.order === 'level' ? b.level - a.level || diff : diff || b.level - a.level;
       });
-      var base = courseKey(title).replace(/[123]$/, '');
-      var related = courseNames.get(base);
-      var fallback = !rows.some(function (r) { return r.entries.length; }) && base !== courseKey(title) && related && !batch.groups.has(related) &&
-        rows.some(function (r) { return r.t.entries.some(function (e) { return e.course === related; }); });
       html += '<section class="compare"><div class="block-head">' + esc(title) + '<span class="sub">' + rows.length +
-        ' 位老师</span></div><div class="segment">' + (fallback ? '<p class="hint">暂无该学期评价。<a href="#/" data-related="' +
+        ' 位老师</span></div><div class="segment">' + (related ? '<p class="hint">暂无该学期评价。<a href="#/" data-related="' +
           esc(related + '：' + rows.map(function (r) { return r.t.name; }).join('、')) + '">对比「' + esc(related) + '」未分学期的评价 →</a></p>' : '') +
         rows.map(compareHtml).join('') + '</div></section>';
     });
@@ -279,7 +138,7 @@
   /* ---------------- 首页 ---------------- */
   function renderHome() {
     app.innerHTML = [
-      '<div class="block-head">教师检索<span class="sub">姓名 / 全拼 / 首字母</span></div>',
+      '<div class="block-head">教师检索<span class="sub">姓名 / 全拼 / 首字母</span><a href="#/notes" style="margin-left:auto;font-size:13px">课程建议</a></div>',
       '<div class="segment" id="search-panel">',
       '  <div class="input">',
       '    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -335,29 +194,29 @@
 
     input.oninput = function () {
       state.q = this.value;
-      state.limit = 40;
+
       clr.className = 'clear-btn' + (state.q ? ' on' : '');
-      paint();
+      clearTimeout(timer); revision++;
+      timer = setTimeout(paint, 140);
     };
     input.onkeydown = function (e) {
       if (e.key === 'Escape') { clr.click(); return; }
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && queryText() && !batchQuery(queryText())) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && queryText() && !/[、,，;；:：\s/|]/.test(queryText())) {
         e.preventDefault();
-        var list = filtered();
-        if (list.length) location.hash = '#/t/' + encodeURIComponent(list[0].name);
+        paint('enter');
       }
     };
     clr.onclick = function () {
-      state.q = ''; state.limit = 40;
+      state.q = '';
       input.value = ''; this.className = 'clear-btn'; input.focus(); paint();
     };
     document.getElementById('seg-rev').onclick = function () {
-      if (!state.onlyReviewed) { state.onlyReviewed = true; state.limit = 40; renderHome(); }
+      if (!state.onlyReviewed) { state.onlyReviewed = true; renderHome(); }
     };
     document.getElementById('seg-all').onclick = function () {
-      if (state.onlyReviewed) { state.onlyReviewed = false; state.limit = 40; renderHome(); }
+      if (state.onlyReviewed) { state.onlyReviewed = false; renderHome(); }
     };
-    cat.onchange = function () { state.category = this.value; state.limit = 40; paint(); };
+    cat.onchange = function () { state.category = this.value; paint(); };
 
     document.getElementById('toggle-neg').onchange = function () {
       state.showNeg = this.checked;
@@ -365,7 +224,7 @@
       if (!state.showNeg) {
         state.tags = state.tags.filter(function (g) { return !isNeg(g); });
       }
-      state.limit = 40;
+
       renderHome();
     };
 
@@ -375,7 +234,7 @@
       var g = b.getAttribute('data-tag');
       var i = state.tags.indexOf(g);
       if (i >= 0) state.tags.splice(i, 1); else state.tags.push(g);
-      state.limit = 40;
+
       b.classList.toggle('on');
       paint();
     };
@@ -385,8 +244,8 @@
       if (related) {
         e.preventDefault();
         input.value += '\n' + related.dataset.related;
-        input.oninput();
-        document.querySelector('#tlist section:last-child').scrollIntoView({ block: 'center' });
+        state.q = input.value;
+        paint('related');
         return;
       }
       var tr = e.target.closest('tr.link');
@@ -400,20 +259,39 @@
     }
   }
 
-  function paint() {
-    var input = document.getElementById('q');
+  async function paint(action) {
+    clearTimeout(timer);
+    const id = ++revision;
+    const input = document.getElementById('q');
     input.style.height = 'auto';
     input.style.height = input.scrollHeight + 'px';
-    var query = queryText();
-    var batch = batchQuery(query);
-    document.getElementById('search-panel').classList.toggle('batch', !!batch);
-    if (batch) return paintBatch(batch);
-    var list = filtered();
-    var show = list.slice(0, state.limit);
-    var nFilters = state.tags.length + (state.category ? 1 : 0);
+    const query = queryText();
+    let result;
+    const offset = action === 'more' ? visible.length : 0;
+    const nFilters = state.tags.length + (state.category ? 1 : 0);
     document.getElementById('filters-btn').textContent = '筛选' + (nFilters ? ' · ' + nFilters : '');
+    try {
+      result = await api('search',{q:query,onlyReviewed:state.onlyReviewed,tags:state.tags,category:state.category,offset});
+    } catch (e) {
+      if (id!==revision) return;
+      document.getElementById('rstat').textContent=e.message;
+      document.getElementById('tlist').innerHTML='';
+      document.getElementById('more-wrap').innerHTML='';
+      return;
+    }
+    if (id!==revision) return;
+    document.getElementById('search-panel').classList.toggle('batch', !!result.batch);
+    if (result.batch) {
+      result.batch.groups = new Map(result.batch.groups);
+      paintBatch(result.batch);
+      if (action==='related') document.querySelector('#tlist section:last-child')?.scrollIntoView({block:'center'});
+      return;
+    }
+    visible = offset ? visible.concat(result.items) : result.items;
+    const show = visible;
+    if (action==='enter' && show.length) { location.hash='#/t/'+encodeURIComponent(show[0].name); return; }
 
-    document.getElementById('rstat').innerHTML = '<b style="color:var(--fg)">共 ' + list.length +
+    document.getElementById('rstat').innerHTML = '<b style="color:var(--fg)">共 ' + result.total +
       ' 位老师</b>' + (query
         ? ' · 匹配「' + esc(query) + '」'
         : (state.onlyReviewed
@@ -421,7 +299,7 @@
             : ' · 其中 ' + reviewedCount + ' 位有评价原文'));
 
     var box = document.getElementById('tlist');
-    if (!list.length) {
+    if (!result.total) {
       box.innerHTML = '<div class="empty"><b>没有找到匹配的老师</b>' +
         '试试只输入姓氏、全拼或首字母，或清除已选的标签与分类。</div>';
     } else {
@@ -432,7 +310,7 @@
           var lbls = labelsHtml(t.tags, null, 4) || '<span style="color:var(--fg-weak)">—</span>';
           var sub = t.courses.length
             ? esc(t.courses.slice(0, 3).join('、')) +
-              (t.courses.length > 3 ? ' 等 ' + t.courses.length + ' 门' : '')
+              (t.courseCount > 3 ? ' 等 ' + t.courseCount + ' 门' : '')
             : '<span style="color:var(--fg-weak)">暂无课程信息</span>';
           return '<tr class="link" data-name="' + esc(t.name) + '">' +
             '<td class="name-cell"><a href="#/t/' + encodeURIComponent(t.name) + '">' + esc(t.name) + '</a></td>' +
@@ -444,22 +322,15 @@
     }
 
     var mw = document.getElementById('more-wrap');
-    if (list.length > state.limit) {
-      mw.innerHTML = '<button class="more" id="more">显示更多（还有 ' + (list.length - state.limit) + ' 位）</button>';
-      document.getElementById('more').onclick = function () { state.limit += 60; paint(); };
+    if (result.total > visible.length) {
+      mw.innerHTML = '<button class="more" id="more">显示更多（还有 ' + (result.total - visible.length) + ' 位）</button>';
+      document.getElementById('more').onclick = function () { paint('more'); };
     } else {
       mw.innerHTML = '';
     }
   }
 
   /* ---------------- 老师页 ---------------- */
-  function findTeacher(name) {
-    for (var i = 0; i < TEACHERS.length; i++) {
-      if (TEACHERS[i].name === name) return TEACHERS[i];
-    }
-    return null;
-  }
-
   function infoTable(t, fac) {
     var rows = [];
     rows.push(['姓名', esc(t.name)]);
@@ -474,6 +345,9 @@
       if (fac.gender) rows.push(['性别', esc(fac.gender)]);
     }
     rows.push(['评价收录', t.stats.count + ' 条评价 · ' + t.courses.length + ' 门课程']);
+    rows.push(['授课记录', '<details><summary>查看课程与资料来源</summary>' + t.courses.map(function (c) {
+      return '<p>' + esc(c) + '<br><small>' + esc(t.courseSources[c].join('、')) + '</small></p>';
+    }).join('') + '</details>']);
     var lbls = labelsHtml(t.tags, t.tagCounts, 0);
     rows.push(['高频标签', lbls ? '<div class="labels">' + lbls + '</div>'
       : '<span style="color:var(--fg-weak)">暂无</span>']);
@@ -643,8 +517,14 @@
       '</div>';
   }
 
-  function renderTeacher(name) {
-    var t = findTeacher(name);
+  async function renderTeacher(name) {
+    const id=++revision;
+    let t, fac;
+    try {
+      const result = await api('teacher',{name});
+      if (id!==revision) return;
+      t=result.teacher; fac=result.faculty;
+    } catch(e) { if(id===revision) app.textContent=e.message; return; }
     if (!t) {
       app.innerHTML = '<a class="back" href="#/">← 返回检索</a>' +
         '<div class="message error"><b>未收录老师「' + esc(name) + '」</b><br>' +
@@ -652,8 +532,7 @@
       return;
     }
 
-    var fac = FACULTY[name] || null;
-    var photo = (fac && fac.avatar)
+    var photo = (fac && fac.avatar && location.hostname !== '127.0.0.1')
       ? '<img class="tphoto" src="' + esc(fac.avatar) + '" alt="' + esc(t.name) +
         ' 老师的照片" loading="lazy" referrerpolicy="no-referrer" ' +
         'onerror="this.parentNode.removeChild(this)">'
@@ -677,7 +556,11 @@
       giscusSection(t.name)
     ].join('\n');
 
-    mountGiscus(t.name);
+    if (location.hostname === '127.0.0.1') {
+      const section = document.getElementById('giscus-box').parentElement;
+      section.previousElementSibling.textContent = '补充评价';
+      section.innerHTML = '<p>本地私有版不连接公开评论区。</p>';
+    } else mountGiscus(t.name);
 
     document.getElementById('toggle-neg').onchange = function () {
       state.showNeg = this.checked;
@@ -707,26 +590,52 @@
     });
   }
 
+  function renderNotes() {
+    app.innerHTML = '<a class="back" href="#/">← 返回检索</a><div class="block-head">课程建议</div>' +
+      '<div class="segment"><div class="input"><textarea id="course-q" rows="1" aria-label="查课程建议" placeholder="输入课程名或关键词"></textarea></div>' +
+      '<p class="hint">这些建议没有指向具体老师，不参与教师推荐排序。往届考核方式仅供参考。</p></div>' +
+      '<p class="hint" id="note-stat" role="status"></p><div id="notes"></div><div id="next"></div>';
+    const q=document.getElementById('course-q'), list=document.getElementById('notes');
+    const stat=document.getElementById('note-stat'), more=document.getElementById('next');
+    async function load(offset) {
+      const id=++revision;
+      try {
+        const result=await api('notes',{q:q.value.trim(),offset});
+        if(id!==revision) return;
+        if(!offset) list.innerHTML='';
+        stat.textContent='共 '+result.total+' 条课程建议';
+        list.insertAdjacentHTML('beforeend',result.items.map(n=>'<div class="segment plain"><b>'+esc(n.course)+'</b>' +
+          '<p>'+esc(n.text)+'</p><small>来源：'+esc(n.sources.join('、'))+'</small></div>').join(''));
+        const next=offset+result.items.length;
+        more.innerHTML=next<result.total?'<button class="more">显示更多</button>':'';
+        if(more.firstChild) more.firstChild.onclick=()=>load(next);
+      } catch(e) { if(id===revision) stat.textContent=e.message; }
+    }
+    q.oninput=()=>{clearTimeout(timer);revision++;more.innerHTML='';timer=setTimeout(()=>load(0),240);};
+    load(0);
+  }
+
   /* ---------------- 关于页 ---------------- */
   function renderAbout() {
     var sources = META.sources && META.sources.length ? META.sources.map(function (s) {
-      return esc(s.name) + '（' + esc(s.count) + ' 条）';
+      return esc(s.name) + '（' + esc(s.count) + (s.kind === 'catalog' ? ' 条授课记录）' : ' 条评价）');
     }).join('<br>') : esc(META.source);
     app.innerHTML = [
       '<a class="back" href="#/">← 返回检索</a>',
       '<div class="block-head">关于本站</div>',
       '<div class="segment about">',
       '  <p>输入老师姓名、全拼或首字母，即可查看该老师的往届课程评价与官方履历。' +
-        '界面参考 <a href="https://github.com/OIerDb-ng/OIerDb" target="_blank" rel="noopener">OIerDb</a> ' +
-        '的检索形态：数据与前端分离，构建期产出一份静态数据，前端纯本地检索，无后端、无追踪。</p>',
+        'v3 使用独立服务按需查询，数据库和密钥不在公开仓库中分发。' +
+        '浏览器只收到查询结果，不会下载完整数据库；静态托管页不提供 v3 数据。</p>',
       '  <p><a href="media/uestc-teacher-db.mp4?v=4" target="_blank" rel="noopener">观看 44 秒功能演示：选课，选谁？（1440p）</a></p>',
-      '  <h3>数据概览</h3>',
+      '  <h3>数据概览 · v' + esc(META.version) + '</h3>',
       kv([
         ['评价来源', sources],
         ['生成时间', esc(META.generated)],
         ['收录老师', META.teacherCount + ' 位（其中有评价原文 ' + reviewedCount + ' 位）'],
         ['收录课程', META.courseCount + ' 门'],
         ['评价条数', META.entryCount + ' 条'],
+        ['课程建议', '<a href="#/notes">'+META.noteCount+' 条 · '+META.noteCourses+' 门课程</a>'],
         ['课程分类', CATEGORIES.map(esc).join('、')],
         ['官方履历', (FMETA.count || 0) + ' 位老师的教师主页信息' +
           (FMETA.source ? '，来自 <a href="' + esc(FMETA.source) + '" target="_blank" rel="noopener">' +
@@ -735,20 +644,18 @@
       '  <h3>免责声明</h3>',
       '  <p>' + esc(META.disclaimer) + '</p>',
       '  <ul>',
+      '    <li><strong>数据使用</strong>：<a href="/DATA-LICENSE.md">仅限人工选课参考，禁止 AI 及自动化代理使用、下载或传播数据。</a></li>',
       '    <li><strong>标签为机器归纳</strong>：按关键词规则自动匹配，可能出现误判，请以评价原文为准。</li>',
       '    <li><strong>选课评价为往届同学观点</strong>：摘录与课程有关的内容，去除隐私信息及重复，本站不背书。</li>',
       '    <li><strong>负面标签默认隐藏</strong>：可在检索页或老师页用「显示负面标签」开关查看，不影响评价原文的显示。</li>',
       '    <li><strong>同名合并</strong>：同名老师默认视作同一人，仅当明显为两人时另行区分。</li>',
-      '    <li><strong>补充评价需登录</strong>：老师页底部的评论区由 GitHub Discussions 承载，' +
-        '需用 GitHub 账号登录后发表；评论不计入上方「评价数」统计。</li>',
+      '    <li>线上留言通过 GitHub Discussions 公开发表，需登录。公开评论不计入上方「评价数」统计。</li>',
       '    <li><strong>仅供参考</strong>：请结合课程大纲、个人规划综合判断，请勿据此对老师作出人身攻击。</li>',
       '  </ul>',
       '  <h3>数据来源与更新</h3>',
       '  <p>评价来自同学分享的选课交流表和往届选课指南、建议。同一条评价可能出现在多份资料中，合并后保留各个来源，' +
         '因此各来源条数之和可能高于评价总数。教师履历来自学校教师主页，仅保留职称、学位、简介、获奖等公开信息，' +
-        '联系方式等隐私字段已在构建期剔除。更新时将资料放回知识库，依次运行 ' +
-        '<code>python tools/build_data.py</code>、<code>python tools/fetch_faculty.py profiles</code>、' +
-        '<code>python tools/fetch_faculty.py build</code> 重新生成静态数据即可。</p>',
+        '联系方式等隐私字段已在构建期剔除。数据库明文不随开源代码分发。</p>',
       '  <p class="meta-line">站点名称：UESTC_teacher_DB</p>',
       '</div>'
     ].join('\n');
@@ -756,16 +663,21 @@
 
   /* ---------------- 路由 ---------------- */
   function route() {
+    clearTimeout(timer); revision++;
     var h = location.hash.replace(/^#/, '') || '/';
     var m = h.match(/^\/t\/(.+)$/);
     var isAbout = h === '/about';
-    document.getElementById('nav-home').classList.toggle('active', !m && !isAbout);
+    const isNotes=h==='/notes';
+    document.getElementById('nav-notes').classList.toggle('active',isNotes);
+    document.getElementById('dnav-notes').classList.toggle('active',isNotes);
+    document.getElementById('nav-home').classList.toggle('active', !m && !isAbout && !isNotes);
     document.getElementById('nav-about').classList.toggle('active', isAbout);
-    document.getElementById('dnav-home').classList.toggle('active', !m && !isAbout);
+    document.getElementById('dnav-home').classList.toggle('active', !m && !isAbout && !isNotes);
     document.getElementById('dnav-about').classList.toggle('active', isAbout);
 
     if (m) renderTeacher(decodeURIComponent(m[1]));
     else if (isAbout) renderAbout();
+    else if (isNotes) renderNotes();
     else renderHome();
     window.scrollTo(0, 0);
   }
@@ -805,7 +717,7 @@
   })();
 
   document.getElementById('footer-meta').textContent =
-    '数据生成于 ' + META.generated + ' · 收录 ' + META.teacherCount + ' 位老师 / ' +
+    'v'+META.version+' · 数据生成于 ' + META.generated + ' · 收录 ' + META.teacherCount + ' 位老师 / ' +
     META.courseCount + ' 门课程 / ' + META.entryCount + ' 条评价 · 内容仅供参考';
 
   window.addEventListener('hashchange', route);

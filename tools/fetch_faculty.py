@@ -40,8 +40,9 @@ ROSTER = os.path.join(CACHE, 'roster.json')
 COLLEGES = os.path.join(CACHE, 'colleges.json')
 MATCH = os.path.join(CACHE, 'match.json')
 MISSING = os.path.join(CACHE, 'missing.json')
-OUT_JS = os.path.join(ROOT, 'data', 'faculty.js')
-TEACHERS_JS = os.path.join(ROOT, 'data', 'teachers.js')
+PRIVATE = os.environ.get('UESTC_DB_PRIVATE_DIR', os.path.join(os.path.dirname(ROOT), 'uestc-private-v3'))
+OUT_JS = os.path.join(PRIVATE, 'faculty.js')
+TEACHERS_JS = os.path.join(PRIVATE, 'teachers-v3.js')
 
 BASE = 'https://faculty.uestc.edu.cn'
 LIST = BASE + '/pyjslb.jsp?urltype=tsites.PinYinTeacherList&wbtreeid=1035&py={py}&lang=zh_CN&PAGENUM={page}'
