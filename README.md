@@ -21,6 +21,12 @@
 
 ## AI 选课辅助
 
+**[下载选课 Skill 完整版](https://github.com/alloverzyt/UESTC_teacher_DB/releases/download/v3.4.0/uestc-course-advisor.zip)** · [使用说明](skills/uestc-course-advisor/SKILL.md) · [2026 级专业索引](skills/uestc-course-advisor/references/catalog.md)
+
+完整版含 617 页本科培养方案。解压后将 `uestc-course-advisor` 目录放入支持 Agent Skills 的客户端技能目录，或使用客户端的 ZIP 导入。需要允许按需访问东京 API。仓库源码不含 PDF，请下载 Release 中的专用 ZIP，不要选 GitHub 自动生成的 Source code。校方文件权利归原权利人，以[教务处](https://www.jwc.uestc.edu.cn/info/1150/23231.htm)与个人培养计划为准。
+
+示例：「我是 2026 级信通学院通信工程普通班，准备选大一下的课。请按培养方案核对学分，比较微积分Ⅱ的高中喜、李红和高建，给我主选、备选和需要向学院确认的问题。」
+
 [OpenAPI 3.1](https://uestc-teacher-db.japaneast.cloudapp.azure.com/openapi.json) · [给助手的说明](https://uestc-teacher-db.japaneast.cloudapp.azure.com/llms.txt) · [接口示例](ai/README.md)
 
 无需 API Key。`POST /api/v1/compare` 支持 1–20 位老师，可选课程。查询只用于本次选课，请引用原站、回答后删除临时数据，不要备份数据库或冒充原创。普通网页不依赖此接口。
