@@ -4,7 +4,7 @@
 const fs=require('node:fs');
 const http=require('node:http');
 const path=require('node:path');
-const edition='3.2.0';
+const edition='4.0.0';
 const site=process.env.PAGES_URL;
 const root=path.resolve(__dirname,'..');
 const file=process.env.EDITION_FILE || path.resolve(root,'../uestc-private-v3/release/public-'+edition+'.bin');

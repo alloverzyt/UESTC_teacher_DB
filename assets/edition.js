@@ -2,7 +2,7 @@
 'use strict';
 // One public release key per document, never the maintenance or server vault key.
 async function loadEdition() {
-  const version='3.2.0';
+  const version='4.0.0';
   const host=location.hostname==='alloverzyt.github.io' ? 'https://alloverzyt-manmu.tail81340d.ts.net:8443' : '';
   async function bytes(url,options) {
     const response=await fetch(url,options);

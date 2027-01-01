@@ -23,7 +23,7 @@ def read_edition():
     folder = Path(os.environ['CREDENTIALS_DIRECTORY'])
     package = (folder/'dataset').read_bytes()
     header, body = package.split(b'\n', 1)
-    if header != b'UESTC:3.2.0':
+    if header != b'UESTC:4.0.0':
         raise ValueError('Unexpected data version')
     key = (folder/'edition.key').read_bytes()
     raw = AESGCM(key).decrypt(body[:12], body[12:], header+b'\n')
@@ -52,12 +52,22 @@ class Directory:
         self.profiles = data['faculty']['faculty']
         self.teachers = {norm(t['name']): t for t in db['teachers']}
         self.notes = db['notes']
-        self.sports = {c['name'] for c in db['courses'] if c['category']=='体育' and not re.match('无线(?!电测向)',c['name'])}
+        self.sports = {c['name'] for c in db['courses'] if c.get('isSport') or (c.get('category')=='体育' and not re.match('无线(?!电测向)',c['name']))}
         self.stats = {k:db['meta'][k] for k in ('version','teacherCount','courseCount','entryCount','noteCount','generated')}
         self.stats['profileCount'] = len(self.profiles)
 
     def matches(self, course, key):
         return not key or (course in self.sports if key=='体育' else course_key(course)==key)
+
+    def entry_matches(self, entry, key):
+        if not key:
+            return True
+        ctags = entry.get('courseTags')
+        if ctags is not None:
+            if len(ctags) == 0:
+                return True
+            return any(self.matches(ct, key) for ct in ctags)
+        return self.matches(entry.get('course', ''), key)
 
     def lookup(self, names, course='', profile_only=False):
         if not isinstance(names, list) or not 1 <= len(names) <= 20:
@@ -84,10 +94,10 @@ class Directory:
                 if f.get('slug'):
                     item['profile']['url']='https://faculty.uestc.edu.cn/'+quote(f['slug'],safe='')+'/'
             if not profile_only:
-                entries = [e for e in t['entries'] if self.matches(e['course'],key)]
-                courses = [c for c in t['courses'] if self.matches(c,key)]
+                entries = [e for e in t['entries'] if self.entry_matches(e,key)]
+                courses = [c for c in (t.get('courseTags') or t['courses']) if self.matches(c,key)]
                 item.update(courses=courses,review_count=len(entries),
-                            reviews=[{k:e[k] for k in ('course','text','tags')} for e in entries],
+                            reviews=[{k:e[k] for k in ('course','courseTags','text','tags') if k in e} for e in entries],
                             status='reviewed' if entries else 'no_reviews' if courses else 'course_not_listed')
             results.append(item)
         return dict(course=course or None,matched=len(results),not_found=missing,teachers=results)

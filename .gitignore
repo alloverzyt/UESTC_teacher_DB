@@ -7,7 +7,7 @@
 /data/
 /private-data/
 *.aesgcm
-!/bundle/3.2.0.aesgcm
+!/bundle/4.0.0.aesgcm
 /tools/*.json
 *.key
 *.enc
